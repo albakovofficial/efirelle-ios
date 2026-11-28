@@ -9,12 +9,14 @@ enum ChatServerEvent: Sendable, Equatable, Decodable {
     case prediction(Prediction)
     case moment(Moment)
     case raid(target: String, targetName: String)
+    /// Автор временно пропал или вернулся.
+    case paused(Bool)
     /// Автор поменял правила чата.
     case rules(ChatRules)
     case error(String)
 
     private enum CodingKeys: String, CodingKey {
-        case type, message, id, count, live, prediction, moment, target, targetName, rules
+        case type, message, id, count, live, prediction, moment, target, targetName, rules, paused
     }
 
     init(from decoder: any Decoder) throws {
@@ -31,6 +33,7 @@ enum ChatServerEvent: Sendable, Equatable, Decodable {
                 target: try container.decode(String.self, forKey: .target),
                 targetName: try container.decode(String.self, forKey: .targetName)
             )
+        case "paused": self = .paused(try container.decode(Bool.self, forKey: .paused))
         case "rules": self = .rules(try container.decode(ChatRules.self, forKey: .rules))
         case "error": self = .error(try container.decode(String.self, forKey: .message))
         case let other:

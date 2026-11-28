@@ -12,6 +12,8 @@ final class WatchViewModel {
     let chat: ChatViewModel
     private(set) var state: LoadState<ChannelWatch> = .idle
     private(set) var viewers = 0
+    /// Автор временно пропал — у зрителей замерший кадр и «Автор скоро вернётся».
+    private(set) var isPaused = false
     private(set) var markers: [Moment] = []
     private(set) var isFollowing = false
     private(set) var followers = 0
@@ -32,6 +34,7 @@ final class WatchViewModel {
         state = result
         if let watch = result.value {
             viewers = watch.stream?.viewers ?? 0
+            isPaused = watch.stream?.paused ?? false
             markers = watch.markers
             isFollowing = watch.isFollowing
             followers = watch.channel.followers
@@ -63,6 +66,8 @@ final class WatchViewModel {
         case .live:
             // Эфир начался или закончился — берём свежие данные канала целиком.
             await load(from: repository)
+        case .paused(let paused):
+            isPaused = paused
         case .moment(let moment):
             markers.removeAll { $0.id == moment.id }
             markers.append(moment)

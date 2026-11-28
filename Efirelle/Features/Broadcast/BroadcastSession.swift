@@ -7,6 +7,10 @@ import VideoToolbox
 
 /// Эфир с камеры iPhone: захват камеры и микрофона, кодирование H.264/AAC и отправка на сервер по RTMP —
 /// туда же, куда шлёт OBS, поэтому сервер ничем не отличает такой эфир от обычного.
+///
+/// Эфир не обрывается от жизни: свернули приложение — у зрителей замирает кадр (iOS не даёт снимать в фоне),
+/// микрофон на это время молчит; звонок или пропал интернет — переподключаемся сами. Сервер держит эфир
+/// на паузе 5 минут, чат всё это время работает.
 @MainActor
 @Observable
 final class BroadcastSession {
@@ -19,6 +23,8 @@ final class BroadcastSession {
         case ready
         case connecting
         case live(since: Date)
+        /// Связь пропала — эфир на паузе, переподключаемся. `since` — начало эфира, не обрыва.
+        case reconnecting(since: Date)
         case failed(String)
     }
 
@@ -26,8 +32,14 @@ final class BroadcastSession {
     private(set) var isMuted = false
     private(set) var usesFrontCamera = false
 
-    var isLive: Bool {
-        if case .live = state { true } else { false }
+    /// Эфир идёт или на паузе — для кнопки в нижней панели и экрана эфира.
+    var isLive: Bool { liveSince != nil }
+
+    var liveSince: Date? {
+        switch state {
+        case .live(let since), .reconnecting(let since): since
+        default: nil
+        }
     }
 
     /// Вертикальное видео 720×1280, 30 кадров, ключевой кадр каждые 2 с — как советуем для OBS.
@@ -37,12 +49,18 @@ final class BroadcastSession {
         profileLevel: kVTProfileLevel_H264_Main_AutoLevel as String,
         maxKeyFrameIntervalDuration: 2
     )
+    /// Столько же сервер ждёт автора на паузе.
+    private static let reconnectWindow: Duration = .seconds(300)
+    private static let reconnectDelay: Duration = .seconds(3)
 
     @ObservationIgnored private let mixer = MediaMixer()
     @ObservationIgnored private var preview: MTHKView?
     @ObservationIgnored private var connection: RTMPConnection?
     @ObservationIgnored private var stream: RTMPStream?
+    @ObservationIgnored private var target: (server: String, streamKey: String)?
     @ObservationIgnored private var statusTask: Task<Void, Never>?
+    @ObservationIgnored private var reconnectTask: Task<Void, Never>?
+    @ObservationIgnored private var lifecycleTask: Task<Void, Never>?
 
     /// Спрашивает доступ и включает камеру с микрофоном для предпросмотра.
     func prepare() async {
@@ -67,6 +85,7 @@ final class BroadcastSession {
         await mixer.startRunning()
         if let preview { await mixer.addOutput(preview) }
         state = .ready
+        observeLifecycle()
     }
 
     /// Подключает окно предпросмотра; если камера уже работает — сразу показывает картинку.
@@ -83,36 +102,31 @@ final class BroadcastSession {
         default: return
         }
         state = .connecting
-        let connection = RTMPConnection()
-        let stream = RTMPStream(connection: connection)
-        do {
-            try await stream.setVideoSettings(Self.videoSettings)
-            try await stream.setAudioSettings(AudioCodecSettings(bitRate: 128_000))
-            await mixer.addOutput(stream)
-            _ = try await connection.connect(server)
-            _ = try await stream.publish(streamKey)
-        } catch {
-            await mixer.removeOutput(stream)
-            try? await connection.close()
+        target = (server, streamKey)
+        if await connect() {
+            state = .live(since: .now)
+            UIApplication.shared.isIdleTimerDisabled = true
+        } else {
+            target = nil
             state = .failed("Не получилось выйти в эфир. Проверьте интернет и попробуйте ещё раз.")
-            return
         }
-        self.connection = connection
-        self.stream = stream
-        state = .live(since: .now)
-        UIApplication.shared.isIdleTimerDisabled = true
-        watch(connection)
     }
 
     /// Завершает эфир; камера остаётся включённой.
     func stop() async {
+        target = nil
+        reconnectTask?.cancel()
+        reconnectTask = nil
         await disconnect()
+        UIApplication.shared.isIdleTimerDisabled = false
         if isLive || state == .connecting { state = .ready }
     }
 
-    /// Завершает эфир и выключает камеру с микрофоном — при закрытии экрана.
+    /// Завершает эфир и выключает камеру с микрофоном — при закрытии экрана без эфира.
     func shutdown() async {
-        await disconnect()
+        await stop()
+        lifecycleTask?.cancel()
+        lifecycleTask = nil
         await mixer.stopRunning()
         try? await mixer.attachVideo(nil)
         try? await mixer.attachAudio(nil)
@@ -121,10 +135,8 @@ final class BroadcastSession {
     }
 
     func toggleMute() async {
-        var settings = await mixer.audioMixerSettings
-        settings.isMuted.toggle()
-        await mixer.setAudioMixerSettings(settings)
-        isMuted = settings.isMuted
+        isMuted.toggle()
+        await applyMute(isMuted)
     }
 
     func flipCamera() async {
@@ -132,15 +144,43 @@ final class BroadcastSession {
         try? await attachCamera()
     }
 
-    private func attachCamera() async throws {
-        let front = usesFrontCamera
-        let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: front ? .front : .back)
-        try await mixer.attachVideo(camera) { unit in
-            unit.isVideoMirrored = front
+    // MARK: - Подключение
+
+    /// Одно подключение и публикация; `true` — получилось.
+    private func connect() async -> Bool {
+        guard let target else { return false }
+        let connection = RTMPConnection()
+        let stream = RTMPStream(connection: connection)
+        do {
+            try await stream.setVideoSettings(Self.videoSettings)
+            try await stream.setAudioSettings(AudioCodecSettings(bitRate: 128_000))
+            await mixer.addOutput(stream)
+            _ = try await connection.connect(target.server)
+            _ = try await stream.publish(target.streamKey)
+        } catch {
+            await mixer.removeOutput(stream)
+            try? await connection.close()
+            return false
         }
+        self.connection = connection
+        self.stream = stream
+        watch(connection)
+        return true
     }
 
-    /// Следит за соединением: обрыв связи — эфир окончен, сообщаем автору.
+    private func disconnect() async {
+        statusTask?.cancel()
+        statusTask = nil
+        if let stream {
+            _ = try? await stream.close()
+            await mixer.removeOutput(stream)
+        }
+        try? await connection?.close()
+        stream = nil
+        connection = nil
+    }
+
+    /// Следит за соединением: обрыв — не конец эфира, а переподключение.
     private func watch(_ connection: RTMPConnection) {
         statusTask = Task { [weak self] in
             for await status in await connection.status {
@@ -156,22 +196,62 @@ final class BroadcastSession {
         }
     }
 
+    /// Пробуем вернуться в эфир каждые 3 секунды, пока сервер держит паузу.
     private func connectionLost() async {
-        guard isLive else { return }
+        guard case .live(let since) = state else { return }
+        state = .reconnecting(since: since)
         await disconnect()
-        state = .failed("Связь с сервером прервалась — эфир остановлен.")
+        reconnectTask?.cancel()
+        reconnectTask = Task { [weak self] in
+            let deadline = ContinuousClock.now + Self.reconnectWindow
+            while ContinuousClock.now < deadline, !Task.isCancelled {
+                try? await Task.sleep(for: Self.reconnectDelay)
+                guard let self, !Task.isCancelled else { return }
+                if await self.connect() {
+                    self.state = .live(since: since)
+                    return
+                }
+            }
+            guard let self, !Task.isCancelled else { return }
+            await self.stop()
+            self.state = .failed("Связь не вернулась за 5 минут — эфир завершён.")
+        }
     }
 
-    private func disconnect() async {
-        statusTask?.cancel()
-        statusTask = nil
-        if let stream {
-            _ = try? await stream.close()
-            await mixer.removeOutput(stream)
+    // MARK: - Фон и звонки
+
+    /// Свернули приложение — микрофон замолкает (у зрителей замерший кадр и тишина), вернулись — всё как было.
+    /// Звонки iOS прерывает сама; если связь при этом оборвётся, сработает переподключение.
+    private func observeLifecycle() {
+        lifecycleTask?.cancel()
+        lifecycleTask = Task { [weak self] in
+            await withTaskGroup(of: Void.self) { group in
+                group.addTask {
+                    for await _ in NotificationCenter.default.notifications(named: UIApplication.didEnterBackgroundNotification) {
+                        await self?.applyMute(true)
+                    }
+                }
+                group.addTask {
+                    for await _ in NotificationCenter.default.notifications(named: UIApplication.willEnterForegroundNotification) {
+                        guard let self else { return }
+                        await self.applyMute(self.isMuted)
+                    }
+                }
+            }
         }
-        try? await connection?.close()
-        stream = nil
-        connection = nil
-        UIApplication.shared.isIdleTimerDisabled = false
+    }
+
+    private func applyMute(_ muted: Bool) async {
+        var settings = await mixer.audioMixerSettings
+        settings.isMuted = muted
+        await mixer.setAudioMixerSettings(settings)
+    }
+
+    private func attachCamera() async throws {
+        let front = usesFrontCamera
+        let camera = AVCaptureDevice.default(.builtInWideAngleCamera, for: .video, position: front ? .front : .back)
+        try await mixer.attachVideo(camera) { unit in
+            unit.isVideoMirrored = front
+        }
     }
 }

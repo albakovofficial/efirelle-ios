@@ -34,6 +34,14 @@ final class StreamPlayback {
         if isPlaying { player.play() }
     }
 
+    /// Тот же адрес заново — когда поток перезапустился (автор вернулся после паузы).
+    func reload() {
+        let current = url
+        url = nil
+        load(current)
+        isBehindLive = false
+    }
+
     func togglePlay() {
         isPlaying.toggle()
         if isPlaying {

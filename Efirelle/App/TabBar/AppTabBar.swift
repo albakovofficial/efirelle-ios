@@ -80,7 +80,7 @@ private struct GoLiveButton: View {
 
     @ViewBuilder
     private var label: some View {
-        if case .live(let since) = broadcast.state {
+        if let since = broadcast.liveSince {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 VStack(spacing: 3) {
                     Circle().fill(Palette.live).frame(width: 8, height: 8)

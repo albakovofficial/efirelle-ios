@@ -6,7 +6,6 @@ struct RootView: View {
     @Environment(PushNotifications.self) private var push
     @Environment(Session.self) private var session
     @Environment(\.streamRepository) private var repository
-    @Environment(\.scenePhase) private var scenePhase
     @State private var tab: AppTab = .home
     @State private var launcher = BroadcastLauncher()
     @State private var tabBar = TabBarVisibility()
@@ -53,9 +52,6 @@ struct RootView: View {
             }
         }
         .onOpenURL { push.open(url: $0) }
-        .onChange(of: scenePhase) { _, phase in
-            if phase == .background { Task { await launcher.enteredBackground() } }
-        }
     }
 
     @ViewBuilder

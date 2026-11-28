@@ -29,9 +29,4 @@ final class BroadcastLauncher {
         }
         isPresented = ingest != nil
     }
-
-    /// Свернули приложение: iOS выключает камеру, поэтому эфир честно завершаем.
-    func enteredBackground() async {
-        if session.isLive { await session.stop() }
-    }
 }

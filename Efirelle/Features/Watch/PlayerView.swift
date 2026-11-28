@@ -8,6 +8,8 @@ struct PlayerView: View {
     let stream: LiveStream
     /// Зрители из чата в реальном времени.
     let viewers: Int
+    /// Автор временно пропал — поверх замершего кадра «Автор скоро вернётся».
+    var isPaused = false
     /// Чат канала — выдвигается сбоку в полном экране.
     var chat: ChatViewModel?
 
@@ -26,9 +28,10 @@ struct PlayerView: View {
     @Environment(\.streamRepository) private var repository
     @Environment(Session.self) private var session
 
-    init(stream: LiveStream, viewers: Int, chat: ChatViewModel? = nil) {
+    init(stream: LiveStream, viewers: Int, isPaused: Bool = false, chat: ChatViewModel? = nil) {
         self.stream = stream
         self.viewers = viewers
+        self.isPaused = isPaused
         self.chat = chat
         _startedAt = State(initialValue: Date.now.addingTimeInterval(-Double(stream.duration.components.seconds)))
     }
@@ -37,6 +40,9 @@ struct PlayerView: View {
         VStack(spacing: Spacing.s) {
             VideoSurface(playback: playback, tone: stream.tone, hasVideo: stream.playbackURL != nil, isActive: !showsFullscreen)
             .aspectRatio(16 / 9, contentMode: .fit)
+            .overlay {
+                if isPaused { PausedOverlay() }
+            }
             .clipShape(.rect(cornerRadius: Radius.l))
             .overlay(alignment: .topLeading) {
                 HStack(spacing: 6) {
@@ -64,6 +70,10 @@ struct PlayerView: View {
             .padding(.horizontal, Spacing.xxs)
         }
         .task(id: source) { playback.load(source) }
+        // Автор вернулся — медиасервер начал поток заново, подхватываем его.
+        .onChange(of: isPaused) { _, paused in
+            if !paused { playback.reload() }
+        }
         .onDisappear {
             if !showsFullscreen { playback.stopIfNotInPictureInPicture() }
         }
@@ -119,5 +129,24 @@ struct PlayerView: View {
             clipError = error.localizedDescription
             showsClipError = true
         }
+    }
+}
+
+/// Поверх замершего кадра, пока автор на паузе: чат при этом работает.
+struct PausedOverlay: View {
+    var body: some View {
+        VStack(spacing: Spacing.xxs) {
+            Image(systemName: "pause.circle.fill")
+                .font(.system(size: 30, weight: .semibold))
+            Text("Автор скоро вернётся")
+                .font(.brandHeadline)
+            Text("Эфир на паузе — чат продолжается")
+                .font(.brandCaption)
+                .opacity(0.8)
+        }
+        .foregroundStyle(.white)
+        .padding(Spacing.m)
+        .background(.black.opacity(0.55), in: .rect(cornerRadius: Radius.m))
+        .accessibilityElement(children: .combine)
     }
 }

@@ -19,6 +19,8 @@ struct LiveStream: Identifiable, Hashable, Sendable, Decodable {
     let playbackURL: URL?
     /// Качества эфира; первое — исходное. Больше одного — когда на сервере включено перекодирование.
     let qualities: [Quality]
+    /// Автор временно пропал (свернул приложение, звонок, нет интернета) — эфир ждёт его.
+    let paused: Bool
 
     /// Один из вариантов качества: «Источник», «720p», «480p».
     struct Quality: Hashable, Sendable, Decodable {
@@ -28,7 +30,7 @@ struct LiveStream: Identifiable, Hashable, Sendable, Decodable {
 
     init(
         id: String, channel: Channel, title: String, category: String, categoryID: String, tags: [String],
-        viewers: Int, duration: Duration, status: String, tone: Tone, playbackURL: URL? = nil, qualities: [Quality] = []
+        viewers: Int, duration: Duration, status: String, tone: Tone, playbackURL: URL? = nil, qualities: [Quality] = [], paused: Bool = false
     ) {
         self.id = id
         self.channel = channel
@@ -42,10 +44,11 @@ struct LiveStream: Identifiable, Hashable, Sendable, Decodable {
         self.tone = tone
         self.playbackURL = playbackURL
         self.qualities = qualities
+        self.paused = paused
     }
 
     private enum CodingKeys: String, CodingKey {
-        case id, channel, title, category, categoryId, tags, viewers, durationSeconds, status, tone, playbackUrl, qualities
+        case id, channel, title, category, categoryId, tags, viewers, durationSeconds, status, tone, playbackUrl, qualities, paused
     }
 
     init(from decoder: any Decoder) throws {
@@ -62,5 +65,6 @@ struct LiveStream: Identifiable, Hashable, Sendable, Decodable {
         tone = try container.decode(Tone.self, forKey: .tone)
         playbackURL = try container.decodeIfPresent(URL.self, forKey: .playbackUrl)
         qualities = try container.decodeIfPresent([Quality].self, forKey: .qualities) ?? []
+        paused = try container.decodeIfPresent(Bool.self, forKey: .paused) ?? false
     }
 }

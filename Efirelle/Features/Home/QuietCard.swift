@@ -1,6 +1,6 @@
 import SwiftUI
 
-/// Когда никто не в эфире: спокойная карточка с «дышащими» полосками уровня звука из логотипа.
+/// Когда никто не в эфире: спокойная карточка со знаком иконки — полоски «дышат», точка эфира на месте.
 struct QuietCard: View {
     var body: some View {
         HStack(spacing: Spacing.m) {
@@ -21,27 +21,18 @@ struct QuietCard: View {
     }
 }
 
-/// Три полоски медленно поднимаются и опускаются по очереди; при «Уменьшении движения» стоят на месте.
+/// Знак иконки (полоски и красная точка): полоски медленно «дышат» по очереди;
+/// при «Уменьшении движения» стоят на месте.
 private struct BreathingBars: View {
     @State private var isUp = false
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
-    private let colors = [Palette.accent, Palette.wave, Palette.accent]
-
     var body: some View {
-        HStack(alignment: .center, spacing: 4) {
-            ForEach(colors.indices, id: \.self) { index in
-                Capsule()
-                    .fill(colors[index])
-                    .frame(width: 5, height: isUp ? 24 : 8)
-                    .animation(
-                        reduceMotion ? nil : .easeInOut(duration: 0.8).repeatForever().delay(Double(index) * 0.25),
-                        value: isUp
-                    )
-            }
-        }
-        .frame(width: 26, height: 28)
-        .onAppear { isUp = !reduceMotion }
+        BrandMark(tall: isUp ? 1 : 0.55, short: isUp ? 0.45 : 1, dot: 1)
+            .frame(width: 26)
+            .frame(width: 30, height: 32)
+            .animation(reduceMotion ? nil : .easeInOut(duration: 1.1).repeatForever(), value: isUp)
+            .onAppear { isUp = !reduceMotion }
     }
 }
 

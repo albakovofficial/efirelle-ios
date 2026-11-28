@@ -25,7 +25,8 @@ struct HomeTabPills: View {
             ForEach(HomeTab.allCases) { tab in
                 let isSelected = tab == selection
                 Button {
-                    withAnimation(.snappy(duration: 0.3)) { selection = tab }
+                    // Мягкая пружина без отскока: подложка переезжает, вкладка сменяется в том же движении.
+                    withAnimation(.smooth(duration: 0.42)) { selection = tab }
                 } label: {
                     Text(tab.title)
                         .font(.brandCallout)

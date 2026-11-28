@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Логотип Efirelle (с большой буквы): двойная «ll» нарисована как индикатор громкости.
+/// Логотип Efirelle (с большой буквы): двойная «ll» — индикатор громкости,
+/// над низкой полоской — красная точка эфира, как на иконке.
 struct LogoView: View {
     var size: CGFloat = 24
 
@@ -11,6 +12,12 @@ struct LogoView: View {
                 .padding(.leading, size * 0.05)
                 .padding(.trailing, size * 0.03)
             LevelBar(height: size * 0.46, width: size * 0.12, color: BrandMark.turquoise)
+                .overlay(alignment: .top) {
+                    Circle()
+                        .fill(BrandMark.red)
+                        .frame(width: size * 0.12, height: size * 0.12)
+                        .offset(y: -size * 0.18)
+                }
                 .padding(.leading, size * 0.03)
                 .padding(.trailing, size * 0.06)
             Text("e")

@@ -84,14 +84,24 @@ struct HomeView: View {
     /// «Отслеживаемые» — ваши эфиры, «Продолжить просмотр» и «Популярные клипы»; «Рекомендации» — только эфиры.
     @ViewBuilder
     private var content: some View {
-        switch tab {
-        case .following:
-            LoadStateView(state: model.state, retry: { await model.load(from: repository) }) { feed in
-                FollowingTabView(feed: feed)
+        // Вкладки сменяются плавно: новая въезжает с той стороны, куда переехала синяя подложка.
+        Group {
+            switch tab {
+            case .following:
+                LoadStateView(state: model.state, retry: { await model.load(from: repository) }) { feed in
+                    FollowingTabView(feed: feed)
+                }
+            case .recommended:
+                LiveTabView().id(refreshID)
             }
-        case .recommended:
-            LiveTabView().id(refreshID)
         }
+        .id(tab)
+        .transition(
+            .asymmetric(
+                insertion: .opacity.combined(with: .offset(x: tab == .recommended ? 36 : -36)),
+                removal: .opacity
+            )
+        )
     }
 }
 

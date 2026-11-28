@@ -68,6 +68,8 @@ protocol StreamRepository: Sendable {
     func setActivityStartToken(_ token: String?, device: String) async throws
     /// Токен запущенной Live Activity канала — по нему придут зрители и конец эфира.
     func registerLiveActivity(token: String, channel: String, environment: PushEnvironment) async throws
+    /// Идёт ли свой эфир откуда угодно (OBS, приложение) — для кнопки «В эфире» в нижней панели.
+    func myLive() async throws -> MyLiveStatus
     /// Уведомлять ли о начале эфира отслеживаемых каналов.
     func liveNotificationsEnabled() async throws -> Bool
     func setLiveNotifications(_ enabled: Bool) async throws
@@ -99,6 +101,30 @@ protocol StreamRepository: Sendable {
     func deleteScheduled(_ id: ScheduledStream.ID) async throws
     func addEmote(code: String, png: Data) async throws
     func removeEmote(code: String) async throws
+}
+
+/// Свой эфир: идёт ли, с какого времени, на паузе ли (автор пропал).
+struct MyLiveStatus: Sendable, Equatable, Decodable {
+    let live: Bool
+    let since: Date?
+    let paused: Bool
+
+    static let offline = MyLiveStatus(live: false, since: nil, paused: false)
+
+    init(live: Bool, since: Date?, paused: Bool) {
+        self.live = live
+        self.since = since
+        self.paused = paused
+    }
+
+    private enum CodingKeys: String, CodingKey { case live, since, paused }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        live = try container.decode(Bool.self, forKey: .live)
+        paused = try container.decodeIfPresent(Bool.self, forKey: .paused) ?? false
+        since = try container.decodeIfPresent(String.self, forKey: .since).flatMap(ISODate.parse)
+    }
 }
 
 struct ReminderState: Sendable, Decodable, Equatable {

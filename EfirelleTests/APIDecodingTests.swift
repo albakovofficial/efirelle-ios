@@ -70,3 +70,15 @@ struct APIDecodingTests {
         #expect(channel.avatarURL?.lastPathComponent == "a.png")
     }
 }
+
+@Suite("Свой эфир")
+struct MyLiveDecodingTests {
+    @Test("Эфир из OBS: идёт, с какого времени, на паузе ли")
+    func decodes() throws {
+        let live = try JSONDecoder().decode(MyLiveStatus.self, from: Data(#"{"live":true,"since":"2026-11-28T21:00:00.000Z","paused":false}"#.utf8))
+        #expect(live.live)
+        #expect(live.since != nil)
+        let offline = try JSONDecoder().decode(MyLiveStatus.self, from: Data(#"{"live":false,"since":null,"paused":false}"#.utf8))
+        #expect(offline == .offline)
+    }
+}

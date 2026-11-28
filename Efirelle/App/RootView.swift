@@ -9,6 +9,9 @@ struct RootView: View {
     @State private var tab: AppTab = .home
     @State private var launcher = BroadcastLauncher()
     @State private var tabBar = TabBarVisibility()
+    /// Свой эфир из OBS или с другого устройства — кнопка эфира показывает «в эфире» и время.
+    @State private var ownLive = MyLiveStatus.offline
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         @Bindable var push = push
@@ -22,7 +25,7 @@ struct RootView: View {
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
             if !tabBar.isHidden {
-                AppTabBar(selection: $tab, broadcast: launcher.session, onGoLive: goLive)
+                AppTabBar(selection: $tab, broadcast: launcher.session, ownLive: ownLive, onGoLive: goLive)
                     .transition(.move(edge: .bottom).combined(with: .opacity))
             }
         }
@@ -44,6 +47,17 @@ struct RootView: View {
             DeepLinkView(link: link) { push.pendingLink = nil }
         }
         .onOpenURL { push.open(url: $0) }
+        // Раз в 10 секунд, пока приложение открыто: не начался ли свой эфир (например, из OBS).
+        .task(id: PollKey(viewer: session.viewer?.id, active: scenePhase == .active)) {
+            guard session.viewer != nil, scenePhase == .active else {
+                ownLive = .offline
+                return
+            }
+            while !Task.isCancelled {
+                if let status = try? await repository.myLive() { ownLive = status }
+                try? await Task.sleep(for: .seconds(10))
+            }
+        }
     }
 
     @ViewBuilder
@@ -57,8 +71,19 @@ struct RootView: View {
     }
 
     private func goLive() {
+        // Эфир уже идёт из OBS — открываем свой канал, а не камеру.
+        if !launcher.session.isLive, ownLive.live, let viewer = session.viewer {
+            push.open(channel: viewer.username)
+            return
+        }
         Task { await launcher.open(signedIn: session.viewer != nil, repository: repository) }
     }
+}
+
+/// Когда перезапускать опрос своего эфира: сменился пользователь или приложение свернули/открыли.
+private struct PollKey: Equatable {
+    let viewer: String?
+    let active: Bool
 }
 
 #Preview {

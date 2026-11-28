@@ -206,6 +206,10 @@ struct APIStreamRepository: StreamRepository {
         )
     }
 
+    func myLive() async throws -> MyLiveStatus {
+        try await client.get("/api/me/live")
+    }
+
     func liveNotificationsEnabled() async throws -> Bool {
         let result: NotificationPreferences = try await client.get("/api/me/notifications")
         return result.live

@@ -5,6 +5,8 @@ import SwiftUI
 struct AppTabBar: View {
     @Binding var selection: AppTab
     let broadcast: BroadcastSession
+    /// Свой эфир из OBS: кнопка показывает «в эфире» и время, нажатие открывает свой канал.
+    var ownLive: MyLiveStatus = .offline
     let onGoLive: () -> Void
 
     @Namespace private var pill
@@ -21,7 +23,7 @@ struct AppTabBar: View {
             .overlay(Capsule().strokeBorder(Palette.line, lineWidth: 0.5))
             .shadow(color: .black.opacity(0.08), radius: 18, y: 8)
 
-            GoLiveButton(broadcast: broadcast, action: onGoLive)
+            GoLiveButton(broadcast: broadcast, ownLive: ownLive, action: onGoLive)
         }
         .padding(.horizontal, Spacing.m)
         .padding(.bottom, Spacing.xxs)
@@ -63,29 +65,38 @@ struct AppTabBar: View {
     }
 }
 
-/// Красный круг «В эфир»; пока идёт свой эфир — тёмный, с длительностью, и возвращает к эфиру.
+/// Красный круг «В эфир»; пока идёт свой эфир (с камеры или из OBS) — тёмный, с длительностью,
+/// и возвращает к эфиру; эфир на паузе — значок паузы.
 private struct GoLiveButton: View {
     let broadcast: BroadcastSession
+    let ownLive: MyLiveStatus
     let action: () -> Void
+
+    private var isLive: Bool { broadcast.isLive || ownLive.live }
+    private var since: Date? { broadcast.liveSince ?? (ownLive.live ? ownLive.since : nil) }
 
     var body: some View {
         Button(action: action) {
             label
                 .foregroundStyle(.white)
                 .frame(width: 60, height: 60)
-                .background(broadcast.isLive ? Palette.inkSurface : Palette.live, in: .circle)
-                .shadow(color: (broadcast.isLive ? Palette.inkSurface : Palette.live).opacity(0.3), radius: 14, y: 6)
+                .background(isLive ? Palette.inkSurface : Palette.live, in: .circle)
+                .shadow(color: (isLive ? Palette.inkSurface : Palette.live).opacity(0.3), radius: 14, y: 6)
         }
         .buttonStyle(.plain)
-        .accessibilityLabel(broadcast.isLive ? "Вернуться к своему эфиру" : "Начать эфир")
+        .accessibilityLabel(isLive ? "Вернуться к своему эфиру" : "Начать эфир")
     }
 
     @ViewBuilder
     private var label: some View {
-        if let since = broadcast.liveSince {
+        if let since {
             TimelineView(.periodic(from: .now, by: 1)) { context in
                 VStack(spacing: 3) {
-                    Circle().fill(Palette.live).frame(width: 8, height: 8)
+                    if ownLive.paused, !broadcast.isLive {
+                        Image(systemName: "pause.fill").font(.system(size: 9, weight: .bold))
+                    } else {
+                        Circle().fill(Palette.live).frame(width: 8, height: 8)
+                    }
                     Text(Formatters.clock(.seconds(context.date.timeIntervalSince(since))))
                         .font(.system(size: 11, weight: .bold))
                         .monospacedDigit()

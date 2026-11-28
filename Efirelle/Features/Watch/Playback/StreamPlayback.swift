@@ -43,6 +43,7 @@ final class StreamPlayback {
     @ObservationIgnored private var monitor: Task<Void, Never>?
     @ObservationIgnored private var lastSwitch = Date.now
     @ObservationIgnored private var lastStalls = 0
+    @ObservationIgnored private var failedRetries = 0
     @ObservationIgnored private var nowPlaying = NowPlaying()
     @ObservationIgnored private var title = ""
     @ObservationIgnored private var artist = ""
@@ -137,11 +138,12 @@ final class StreamPlayback {
         startMonitor()
     }
 
-    /// «Авто» раз в несколько секунд смотрит на задержки и скорость загрузки.
+    /// Раз в несколько секунд: поток не загрузился (эфир только начался, сеть мигнула) — пробуем снова;
+    /// «Авто» смотрит на задержки и скорость загрузки.
     private func startMonitor() {
         monitor?.cancel()
         monitor = nil
-        guard selection == .auto, qualities.count > 1, !isAudioOnly else { return }
+        guard url != nil else { return }
         monitor = Task { [weak self] in
             while !Task.isCancelled {
                 try? await Task.sleep(for: .seconds(3))
@@ -152,7 +154,13 @@ final class StreamPlayback {
     }
 
     private func evaluate() {
-        guard selection == .auto, isPlaying, let item = player.currentItem else { return }
+        guard let item = player.currentItem else { return }
+        if item.status == .failed {
+            retryFailed()
+            return
+        }
+        if item.status == .readyToPlay { failedRetries = 0 }
+        guard selection == .auto, qualities.count > 1, !isAudioOnly, isPlaying else { return }
         let event = item.accessLog()?.events.last
         let stalls = event?.numberOfStalls ?? 0
         let isWaiting = player.timeControlStatus == .waitingToPlayAtSpecifiedRate && player.reasonForWaitingToPlay == AVPlayer.WaitingReason.toMinimizeStalls
@@ -169,6 +177,16 @@ final class StreamPlayback {
         guard next != autoIndex else { return }
         autoIndex = next
         load(resolvedURL)
+    }
+
+    /// Плейлиста ещё нет (эфир только начался) или поток оборвался — тот же адрес заново, с паузой до 10 секунд.
+    private func retryFailed() {
+        failedRetries += 1
+        // Проверка идёт раз в 3 секунды: пропускаем часть проверок, чтобы пауза между попытками росла.
+        guard failedRetries % min(failedRetries / 3 + 1, 4) == 0 else { return }
+        let current = url
+        url = nil
+        load(current)
     }
 
     /// Тот же адрес заново — когда поток перезапустился (автор вернулся после паузы).

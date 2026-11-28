@@ -102,7 +102,9 @@ final class BroadcastSession {
         default: return
         }
         state = .connecting
-        target = (server, streamKey)
+        // &source=app — сервер знает, что эфир из приложения, и после обрыва ждёт автора 5 минут
+        // (звонок, фон, потеря сети), а не 20 секунд, как для OBS.
+        target = (server, streamKey.contains("source=") ? streamKey : streamKey + "&source=app")
         if await connect() {
             state = .live(since: .now)
             UIApplication.shared.isIdleTimerDisabled = true

@@ -78,7 +78,9 @@ actor Analytics {
     private(set) var queue: [Pending]
     private var flushTask: Task<Void, Never>?
 
-    init(client: APIClient = .production, defaults: UserDefaults = .standard, isEnabled: Bool = Analytics.isEnabledByDefault) {
+    /// `suiteName` — отдельное хранилище очереди (для тестов); `nil` — обычное.
+    init(client: APIClient = .production, suiteName: String? = nil, isEnabled: Bool = Analytics.isEnabledByDefault) {
+        let defaults = suiteName.flatMap(UserDefaults.init(suiteName:)) ?? .standard
         self.client = client
         self.defaults = defaults
         self.isEnabled = isEnabled

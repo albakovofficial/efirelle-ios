@@ -7,27 +7,27 @@ struct TelemetryTests {
     /// Адрес, на котором никто не слушает: отправка не удаётся, события остаются в очереди.
     private let offline = APIClient(baseURL: "http://127.0.0.1:9")
 
-    private func defaults() throws -> UserDefaults {
-        try #require(UserDefaults(suiteName: "TelemetryTests-\(UUID().uuidString)"))
+    private func suite() -> String {
+        "TelemetryTests-\(UUID().uuidString)"
     }
 
     @Test("События копятся в очереди и переживают перезапуск")
     func queuePersists() async throws {
-        let defaults = try defaults()
-        let analytics = Analytics(client: offline, defaults: defaults, isEnabled: true)
+        let suite = suite()
+        let analytics = Analytics(client: offline, suiteName: suite, isEnabled: true)
         await analytics.track(.appOpen)
         await analytics.track(.follow, ["source": "channel", "live": true, "count": 2])
         let queue = await analytics.queue
         #expect(queue.map(\.name) == ["app_open", "follow"])
         #expect(queue[1].props == ["source": .string("channel"), "live": .bool(true), "count": .int(2)])
 
-        let restarted = Analytics(client: offline, defaults: defaults, isEnabled: true)
+        let restarted = Analytics(client: offline, suiteName: suite, isEnabled: true)
         #expect(await restarted.queue == queue)
     }
 
     @Test("Без сети отправка не теряет события")
     func keepsOnFailure() async throws {
-        let analytics = Analytics(client: offline, defaults: try defaults(), isEnabled: true)
+        let analytics = Analytics(client: offline, suiteName: suite(), isEnabled: true)
         await analytics.track(.signUp)
         await analytics.flush()
         #expect(await analytics.queue.map(\.name) == ["sign_up"])
@@ -35,7 +35,7 @@ struct TelemetryTests {
 
     @Test("В отладочных сборках ничего не копится и не отправляется")
     func disabled() async throws {
-        let analytics = Analytics(client: offline, defaults: try defaults(), isEnabled: false)
+        let analytics = Analytics(client: offline, suiteName: suite(), isEnabled: false)
         await analytics.track(.appOpen)
         #expect(await analytics.queue.isEmpty)
         #expect(!Analytics.isEnabledByDefault)

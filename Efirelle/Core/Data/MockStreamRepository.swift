@@ -105,6 +105,7 @@ struct MockStreamRepository: StreamRepository {
     func studio() async throws -> Studio { try await respond(MockData.studio) }
     func updateStudio(_ settings: Studio.Settings) async throws { try await respond(()) }
     func rotateStreamKey() async throws -> String { try await respond("demo?key=new") }
+    func endStream() async throws { try await respond(()) }
     func createPrediction(question: String, outcomes: [String], duration: Duration) async throws { try await respond(()) }
     func resolvePrediction(_ prediction: Prediction.ID, outcome: Prediction.Outcome.ID) async throws { try await respond(()) }
     func cancelPrediction(_ prediction: Prediction.ID) async throws { try await respond(()) }

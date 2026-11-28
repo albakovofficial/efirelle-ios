@@ -76,9 +76,9 @@ struct PlayerView: View {
             playback.configure(qualities: stream.qualities, fallback: stream.playbackURL, title: stream.title, artist: stream.channel.name)
         }
         .task(id: stream.id) { Analytics.track(.watchStart, ["category": .string(stream.categoryID)]) }
-        // Автор вернулся — медиасервер начал поток заново, подхватываем его.
-        .onChange(of: isPaused) { _, paused in
-            if !paused { playback.reload() }
+        // Автор пропал — замерший кадр; вернулся — медиасервер начал поток заново, подхватываем его без чёрного экрана.
+        .onChange(of: isPaused, initial: true) { _, paused in
+            playback.setAuthorAway(paused)
         }
         .onDisappear {
             if !showsFullscreen { playback.stopIfNotInPictureInPicture() }

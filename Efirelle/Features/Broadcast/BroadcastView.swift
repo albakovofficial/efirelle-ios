@@ -36,7 +36,7 @@ struct BroadcastView: View {
         }
         .confirmationDialog("Завершить эфир?", isPresented: $confirmsEnd, titleVisibility: .visible) {
             Button("Завершить", role: .destructive) {
-                Task { await session.stop() }
+                Task { await session.end() }
             }
         }
         .sensoryFeedback(.success, trigger: session.isLive) { _, live in live }

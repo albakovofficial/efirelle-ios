@@ -18,6 +18,8 @@ final class BroadcastLauncher {
             needsSignIn = true
             return
         }
+        // «Завершить» заканчивает эфир и на сервере, а не оставляет его на паузе, как обрыв.
+        session.endOnServer = { try? await repository.endStream() }
         if !session.isLive {
             do {
                 ingest = try await repository.studio().ingest

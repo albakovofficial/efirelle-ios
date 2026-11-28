@@ -234,6 +234,10 @@ struct APIStreamRepository: StreamRepository {
         return result.streamKey
     }
 
+    func endStream() async throws {
+        try await client.perform("POST", "/api/studio/end", body: ["force": true])
+    }
+
     func createPrediction(question: String, outcomes: [String], duration: Duration) async throws {
         struct Body: Encodable { let question: String; let outcomes: [String]; let durationSeconds: Int64 }
         let body = Body(question: question, outcomes: outcomes, durationSeconds: duration.components.seconds)

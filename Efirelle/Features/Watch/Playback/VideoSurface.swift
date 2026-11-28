@@ -19,8 +19,20 @@ struct VideoSurface: View {
                     .accessibilityElement()
                     .accessibilityLabel("Видео эфира")
                     .accessibilityAddTraits(.startsMediaSession)
+                // Автор пропал — замерший последний кадр, под ним плеер тихо переподключается.
+                if let frame = playback.frozenFrame {
+                    Image(uiImage: frame)
+                        .resizable()
+                        .aspectRatio(contentMode: gravity == .resizeAspectFill ? .fill : .fit)
+                        .frame(maxWidth: .infinity, maxHeight: .infinity)
+                        .clipped()
+                        .allowsHitTesting(false)
+                        .accessibilityHidden(true)
+                        .transition(.opacity)
+                }
             }
         }
+        .animation(.smooth(duration: 0.35), value: playback.frozenFrame != nil)
     }
 }
 

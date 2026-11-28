@@ -8,9 +8,9 @@ import VideoToolbox
 /// Эфир с камеры iPhone: захват камеры и микрофона, кодирование H.264/AAC и отправка на сервер по RTMP —
 /// туда же, куда шлёт OBS, поэтому сервер ничем не отличает такой эфир от обычного.
 ///
-/// Эфир не обрывается от жизни: свернули приложение — у зрителей замирает кадр (iOS не даёт снимать в фоне),
-/// микрофон на это время молчит; звонок или пропал интернет — переподключаемся сами. Сервер держит эфир
-/// на паузе 5 минут, чат всё это время работает.
+/// Эфир заканчивается только кнопкой «Завершить». Свернули приложение, звонок, пропал интернет — у зрителей
+/// замирает последний кадр («Автор скоро вернётся»), чат работает; вернулись в приложение или появилась сеть —
+/// эфир продолжается сам. Сервер ждёт автора на паузе до 10 минут.
 @MainActor
 @Observable
 final class BroadcastSession {
@@ -50,7 +50,7 @@ final class BroadcastSession {
         maxKeyFrameIntervalDuration: 2
     )
     /// Столько же сервер ждёт автора на паузе.
-    private static let reconnectWindow: Duration = .seconds(300)
+    private static let reconnectWindow: Duration = .seconds(600)
     private static let reconnectDelay: Duration = .seconds(3)
 
     @ObservationIgnored private let mixer = MediaMixer()
@@ -61,6 +61,8 @@ final class BroadcastSession {
     @ObservationIgnored private var statusTask: Task<Void, Never>?
     @ObservationIgnored private var reconnectTask: Task<Void, Never>?
     @ObservationIgnored private var lifecycleTasks: [Task<Void, Never>] = []
+    /// Сообщить серверу, что эфир завершили кнопкой (иначе он встанет на паузу, как при обрыве).
+    @ObservationIgnored var endOnServer: (@Sendable () async -> Void)?
 
     /// Спрашивает доступ и включает камеру с микрофоном для предпросмотра.
     func prepare() async {
@@ -102,8 +104,8 @@ final class BroadcastSession {
         default: return
         }
         state = .connecting
-        // &source=app — сервер знает, что эфир из приложения, и после обрыва ждёт автора 5 минут
-        // (звонок, фон, потеря сети), а не 20 секунд, как для OBS.
+        // &source=app — сервер знает, что эфир из приложения: любой разрыв (звонок, фон, потеря сети) — пауза,
+        // конец — только по кнопке «Завершить».
         target = (server, streamKey.contains("source=") ? streamKey : streamKey + "&source=app")
         if await connect() {
             state = .live(since: .now)
@@ -115,7 +117,14 @@ final class BroadcastSession {
         }
     }
 
-    /// Завершает эфир; камера остаётся включённой.
+    /// Кнопка «Завершить»: эфир окончен и у зрителей, и на сервере; камера остаётся включённой.
+    func end() async {
+        let wasLive = isLive
+        await stop()
+        if wasLive { await endOnServer?() }
+    }
+
+    /// Отключается от сервера; камера остаётся включённой.
     func stop() async {
         target = nil
         reconnectTask?.cancel()
@@ -191,6 +200,7 @@ final class BroadcastSession {
                     RTMPConnection.Code.connectClosed.rawValue,
                     RTMPConnection.Code.connectFailed.rawValue,
                     RTMPConnection.Code.connectIdleTimeOut.rawValue,
+                    RTMPConnection.Code.connectNetworkChange.rawValue,
                 ]
                 guard closed.contains(status.code) else { continue }
                 await self?.connectionLost()
@@ -199,16 +209,18 @@ final class BroadcastSession {
         }
     }
 
-    /// Пробуем вернуться в эфир каждые 3 секунды, пока сервер держит паузу.
-    private func connectionLost() async {
+    /// Пробуем вернуться в эфир каждые 3 секунды, пока сервер держит паузу; `immediately` — первая попытка сразу.
+    private func connectionLost(immediately: Bool = false) async {
         guard case .live(let since) = state else { return }
         state = .reconnecting(since: since)
         await disconnect()
         reconnectTask?.cancel()
         reconnectTask = Task { [weak self] in
             let deadline = ContinuousClock.now + Self.reconnectWindow
+            var first = immediately
             while ContinuousClock.now < deadline, !Task.isCancelled {
-                try? await Task.sleep(for: Self.reconnectDelay)
+                if !first { try? await Task.sleep(for: Self.reconnectDelay) }
+                first = false
                 guard let self, !Task.isCancelled else { return }
                 if await self.connect() {
                     self.state = .live(since: since)
@@ -217,14 +229,29 @@ final class BroadcastSession {
             }
             guard let self, !Task.isCancelled else { return }
             await self.stop()
-            self.state = .failed("Связь не вернулась за 5 минут — эфир завершён.")
+            self.state = .failed("Связь не вернулась за 10 минут — эфир завершён.")
         }
+    }
+
+    /// Вернулись в приложение или закончился звонок: включаем камеру и микрофон снова; если связь умерла,
+    /// пока iOS держала приложение на паузе, — сразу переподключаемся, не дожидаясь, пока это заметит соединение.
+    /// Если уже переподключаемся — попытки и так идут каждые 3 секунды.
+    private func resume() async {
+        switch state {
+        case .preparing, .denied: return
+        default: break
+        }
+        try? AVAudioSession.sharedInstance().setActive(true)
+        await mixer.startRunning()
+        guard case .live = state else { return }
+        let alive = await connection?.connected ?? false
+        if !alive { await connectionLost(immediately: true) }
     }
 
     // MARK: - Фон и звонки
 
     /// Свернули приложение — микрофон замолкает (у зрителей замерший кадр и тишина), вернулись — всё как было.
-    /// Звонки iOS прерывает сама; если связь при этом оборвётся, сработает переподключение.
+    /// Звонок прерывает камеру и микрофон; закончился — включаем их снова и при необходимости переподключаемся.
     private func observeLifecycle() {
         lifecycleTasks.forEach { $0.cancel() }
         lifecycleTasks = [
@@ -237,6 +264,14 @@ final class BroadcastSession {
                 for await _ in NotificationCenter.default.notifications(named: UIApplication.willEnterForegroundNotification) {
                     guard let self else { return }
                     await self.applyMute(self.isMuted)
+                    await self.resume()
+                }
+            },
+            Task { [weak self] in
+                for await note in NotificationCenter.default.notifications(named: AVAudioSession.interruptionNotification) {
+                    let raw = note.userInfo?[AVAudioSessionInterruptionTypeKey] as? UInt
+                    guard raw.flatMap(AVAudioSession.InterruptionType.init) == .ended else { continue }
+                    await self?.resume()
                 }
             },
         ]

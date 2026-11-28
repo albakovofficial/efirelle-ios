@@ -1,7 +1,9 @@
 import AVFoundation
 import AVKit
+import CoreImage
 import MediaPlayer
 import Observation
+import UIKit
 
 /// Воспроизведение эфира: один плеер на экран канала и полный экран, картинка в картинке,
 /// качество («Авто» или выбранное) и режим «Только звук».
@@ -24,6 +26,9 @@ final class StreamPlayback {
     private(set) var autoIndex = 0
     /// Видео не показываем и не грузим лишнего: самое лёгкое качество, звук продолжается в фоне.
     private(set) var isAudioOnly = false
+    /// Автор пропал (свернул приложение, звонок, нет сети): последний кадр поверх видео, пока поток не вернётся, —
+    /// у зрителя замершая картинка, а не чёрный экран, и при переподключении она не мигает.
+    private(set) var frozenFrame: UIImage?
 
     var isPictureInPictureSupported: Bool { AVPictureInPictureController.isPictureInPictureSupported() }
 
@@ -48,6 +53,10 @@ final class StreamPlayback {
     @ObservationIgnored private var title = ""
     @ObservationIgnored private var artist = ""
     @ObservationIgnored private var isConfigured = false
+    @ObservationIgnored private var isAuthorAway = false
+    /// Откуда берём последний кадр; у каждого потока свой.
+    @ObservationIgnored private var frameOutput: AVPlayerItemVideoOutput?
+    @ObservationIgnored private var unfreezeTask: Task<Void, Never>?
 
     /// Плеер превью из ленты: эфир продолжается с той же секунды, только со звуком.
     func adopt(_ player: AVPlayer, url: URL) {
@@ -59,6 +68,7 @@ final class StreamPlayback {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         player.isMuted = isMuted
         player.preventsDisplaySleepDuringVideoPlayback = true
+        attachFrameOutput(to: player.currentItem)
         if isPlaying { player.play() }
     }
 
@@ -116,9 +126,11 @@ final class StreamPlayback {
         lastStalls = 0
         // Звук эфира слышен и при выключенном беззвучном режиме, и в картинке в картинке, и в фоне.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-        player.replaceCurrentItem(with: url.map { AVPlayerItem(url: $0) })
+        let item = url.map { AVPlayerItem(url: $0) }
+        attachFrameOutput(to: item)
+        player.replaceCurrentItem(with: item)
         player.isMuted = isMuted
-        if isPlaying { player.play() }
+        if isPlaying, !isAuthorAway { player.play() }
     }
 
     /// Адрес по выбору: «Только звук» — самый лёгкий; «Авто» — ступень по интернету; иначе выбранный.
@@ -154,7 +166,8 @@ final class StreamPlayback {
     }
 
     private func evaluate() {
-        guard let item = player.currentItem else { return }
+        // Автор пропал — потока нет, и это не ошибка: ждём его, не дёргая сервер.
+        guard !isAuthorAway, let item = player.currentItem else { return }
         if item.status == .failed {
             retryFailed()
             return
@@ -187,6 +200,51 @@ final class StreamPlayback {
         let current = url
         url = nil
         load(current)
+    }
+
+    /// Автор пропал или вернулся (событие чата «пауза»). Пропал — замираем на последнем кадре;
+    /// вернулся — подключаемся к перезапущенному потоку под этим кадром и убираем его, когда видео пошло.
+    func setAuthorAway(_ away: Bool) {
+        guard away != isAuthorAway else { return }
+        isAuthorAway = away
+        unfreezeTask?.cancel()
+        if away {
+            if !isAudioOnly, frozenFrame == nil { frozenFrame = lastFrame() }
+            player.pause()
+            return
+        }
+        failedRetries = 0
+        reload()
+        unfreezeTask = Task { [weak self] in
+            // Не дольше минуты: поток так и не пошёл — дальше обычные повторы и «Подключаемся».
+            for _ in 0..<240 {
+                try? await Task.sleep(for: .milliseconds(250))
+                guard let self, !Task.isCancelled else { return }
+                if self.player.timeControlStatus == .playing, self.player.currentItem?.status == .readyToPlay { break }
+            }
+            // Первый кадр нового потока уже на экране.
+            try? await Task.sleep(for: .milliseconds(300))
+            guard let self, !Task.isCancelled else { return }
+            self.frozenFrame = nil
+        }
+    }
+
+    private func attachFrameOutput(to item: AVPlayerItem?) {
+        guard let item else { return }
+        let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
+        item.add(output)
+        frameOutput = output
+    }
+
+    /// Кадр, который сейчас на экране; нет — значит, и показывать нечего (слой и так держит последний кадр на паузе).
+    private func lastFrame() -> UIImage? {
+        guard let item = player.currentItem, let output = frameOutput else { return nil }
+        let now = output.itemTime(forHostTime: CACurrentMediaTime())
+        guard let buffer = output.copyPixelBuffer(forItemTime: now, itemTimeForDisplay: nil)
+            ?? output.copyPixelBuffer(forItemTime: item.currentTime(), itemTimeForDisplay: nil) else { return nil }
+        let image = CIImage(cvPixelBuffer: buffer)
+        guard let cgImage = CIContext().createCGImage(image, from: image.extent) else { return nil }
+        return UIImage(cgImage: cgImage)
     }
 
     /// Тот же адрес заново — когда поток перезапустился (автор вернулся после паузы).

@@ -79,6 +79,8 @@ protocol StreamRepository: Sendable {
     func studio() async throws -> Studio
     func updateStudio(_ settings: Studio.Settings) async throws
     func rotateStreamKey() async throws -> String
+    /// Автор нажал «Завершить» в приложении: эфир кончается сразу, а не встаёт на паузу, как при обрыве.
+    func endStream() async throws
     func createPrediction(question: String, outcomes: [String], duration: Duration) async throws
     func resolvePrediction(_ prediction: Prediction.ID, outcome: Prediction.Outcome.ID) async throws
     func cancelPrediction(_ prediction: Prediction.ID) async throws

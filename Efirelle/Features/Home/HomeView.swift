@@ -1,6 +1,7 @@
 import SwiftUI
 
-/// Главная: шапка, вкладки «Отслеживаемые · Рекомендации», под ними «Продолжить просмотр» и «Популярные клипы».
+/// Главная: шапка и вкладки. «Отслеживаемые» — ваши эфиры, «Продолжить просмотр» и «Популярные клипы»;
+/// «Рекомендации» — только идущие эфиры.
 struct HomeView: View {
     @Environment(\.streamRepository) private var repository
     @Environment(Session.self) private var session
@@ -37,7 +38,7 @@ struct HomeView: View {
         }
     }
 
-    /// Вкладка, а под ней — общие для обеих вкладок «Продолжить просмотр» и «Популярные клипы».
+    /// «Отслеживаемые» — ваши эфиры, «Продолжить просмотр» и «Популярные клипы»; «Рекомендации» — только эфиры.
     @ViewBuilder
     private var content: some View {
         switch tab {
@@ -48,24 +49,11 @@ struct HomeView: View {
         case .recommended:
             LiveTabView().id(refreshID)
         }
-        if let feed = model.state.value {
-            if !feed.continueWatching.isEmpty {
-                ContinueWatchingStrip(items: feed.continueWatching)
-                    .padding(.top, Spacing.s)
-            }
-            if !feed.clips.isEmpty {
-                VStack(alignment: .leading, spacing: Spacing.s) {
-                    SectionHeader(title: "Популярные клипы")
-                    ClipsStripView(clips: feed.clips, style: .tall)
-                }
-                .padding(.top, Spacing.s)
-            }
-        }
     }
 }
 
 /// «Отслеживаемые»: все ваши каналы в эфире — крупными карточками (или «Эфиров сейчас нет»),
-/// и анонсы, если они есть.
+/// затем «Продолжить просмотр», «Популярные клипы» и анонсы, если они есть.
 private struct FollowingTabView: View {
     let feed: HomeFeed
 
@@ -80,6 +68,15 @@ private struct FollowingTabView: View {
                         NavigationLink(value: stream.channel) { StreamCardView(stream: stream) }
                             .buttonStyle(.plain)
                     }
+                }
+            }
+            if !feed.continueWatching.isEmpty {
+                ContinueWatchingStrip(items: feed.continueWatching)
+            }
+            if !feed.clips.isEmpty {
+                VStack(alignment: .leading, spacing: Spacing.s) {
+                    SectionHeader(title: "Популярные клипы")
+                    ClipsStripView(clips: feed.clips, style: .tall)
                 }
             }
             if !feed.upcoming.isEmpty {

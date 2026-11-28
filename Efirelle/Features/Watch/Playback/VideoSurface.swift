@@ -16,6 +16,9 @@ struct VideoSurface: View {
             ThumbnailView(tone: tone, cornerRadius: 0)
             if hasVideo {
                 PlayerLayerView(playback: playback, isActive: isActive, gravity: gravity)
+                    .accessibilityElement()
+                    .accessibilityLabel("Видео эфира")
+                    .accessibilityAddTraits(.startsMediaSession)
             }
         }
     }

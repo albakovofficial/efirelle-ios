@@ -15,6 +15,6 @@ struct PushNotificationsTests {
     func opensChannel() {
         let push = PushNotifications()
         push.open(channel: "mira")
-        #expect(push.pendingChannel?.id == "mira")
+        #expect(push.pendingLink == .channel("mira"))
     }
 }

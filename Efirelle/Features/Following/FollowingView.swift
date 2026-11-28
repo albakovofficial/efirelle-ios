@@ -20,7 +20,7 @@ struct FollowingView: View {
                             .buttonStyle(.borderedProminent)
                     }
                 } else {
-                    LoadStateView(state: model.state, retry: { await model.load(from: repository) }) { channels in
+                    LoadStateView(state: model.state, retry: { await model.load(from: repository) }, skeleton: .rows) { channels in
                         list(channels)
                     }
                     .refreshable { await model.load(from: repository) }
@@ -58,6 +58,7 @@ struct FollowingView: View {
                     }
                 }
                 .padding(Spacing.m)
+                .centered()
             }
         }
     }

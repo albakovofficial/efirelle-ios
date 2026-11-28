@@ -11,21 +11,27 @@ struct LiveTabView: View {
     @State private var isLoading = false
 
     var body: some View {
-        LazyVStack(spacing: Spacing.l) {
+        VStack(spacing: Spacing.l) {
             if total == 0 {
                 QuietCard()
             }
-            ForEach(streams) { stream in
-                NavigationLink(value: stream.channel) {
-                    StreamCardView(stream: stream)
-                }
-                .buttonStyle(.plain)
-                .onAppear {
-                    if stream.id == streams.last?.id { Task { await loadMore() } }
+            LazyVGrid(columns: AdaptiveLayout.cardColumns, spacing: Spacing.l) {
+                ForEach(streams) { stream in
+                    NavigationLink(value: stream.channel) {
+                        StreamCardView(stream: stream)
+                    }
+                    .buttonStyle(.plain)
+                    .onAppear {
+                        if stream.id == streams.last?.id { Task { await loadMore() } }
+                    }
                 }
             }
             if isLoading {
-                ProgressView().frame(maxWidth: .infinity).padding()
+                if streams.isEmpty {
+                    SkeletonView(kind: .cards)
+                } else {
+                    ProgressView().frame(maxWidth: .infinity).padding()
+                }
             }
         }
         .task { if streams.isEmpty { await loadMore() } }

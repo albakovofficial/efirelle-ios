@@ -105,6 +105,14 @@ struct APIStreamRepository: StreamRepository {
         return result.channels
     }
 
+    func suggestedChannels(categories: [StreamCategory.ID], limit: Int) async throws -> [ChannelStatus] {
+        let result: ChannelsResult = try await client.get("/api/onboarding/channels", query: [
+            URLQueryItem(name: "categories", value: categories.joined(separator: ",")),
+            URLQueryItem(name: "limit", value: String(limit)),
+        ])
+        return result.channels
+    }
+
     // MARK: Канал и чат
 
     func watch(channel: Channel.ID) async throws -> ChannelWatch {

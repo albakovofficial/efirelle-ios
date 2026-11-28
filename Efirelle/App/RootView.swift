@@ -1,7 +1,7 @@
 import SwiftUI
 
 /// Корневая навигация: вкладки и своя нижняя панель с кнопкой эфира.
-/// Канал из нажатого уведомления или Live Activity открывается поверх.
+/// Эфир, запись или клип из уведомления, Live Activity или ссылки efirelle.ru открываются поверх.
 struct RootView: View {
     @Environment(PushNotifications.self) private var push
     @Environment(Session.self) private var session
@@ -40,16 +40,8 @@ struct RootView: View {
         } message: {
             Text(launcher.error ?? "")
         }
-        .sheet(item: $push.pendingChannel) { channel in
-            NavigationStack {
-                WatchView(channel: channel)
-                    .appDestinations()
-                    .toolbar {
-                        ToolbarItem(placement: .cancellationAction) {
-                            Button("Закрыть") { push.pendingChannel = nil }
-                        }
-                    }
-            }
+        .sheet(item: $push.pendingLink) { link in
+            DeepLinkView(link: link) { push.pendingLink = nil }
         }
         .onOpenURL { push.open(url: $0) }
     }

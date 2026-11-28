@@ -7,8 +7,6 @@ struct SearchView: View {
     @State private var model = SearchViewModel()
     @State private var recent = RecentSearches()
 
-    private let columns = [GridItem(.flexible(), spacing: Spacing.s), GridItem(.flexible())]
-
     var body: some View {
         @Bindable var model = model
         NavigationStack {
@@ -16,15 +14,16 @@ struct SearchView: View {
                 if model.isSearching {
                     SearchResultsView(results: model.results) { recent.add(model.query) }
                 } else {
-                    LoadStateView(state: model.categories, retry: { await model.load(from: repository) }) { categories in
+                    LoadStateView(state: model.categories, retry: { await model.load(from: repository) }, skeleton: .grid) { categories in
                         ScrollView {
-                            LazyVGrid(columns: columns, spacing: Spacing.l) {
+                            LazyVGrid(columns: AdaptiveLayout.tileColumns, spacing: Spacing.l) {
                                 ForEach(categories) { category in
                                     NavigationLink(value: category) { CategoryCardView(category: category) }
                                         .buttonStyle(.plain)
                                 }
                             }
                             .padding(Spacing.m)
+                            .centered(maxWidth: AdaptiveLayout.contentWidth)
                         }
                     }
                     .refreshable { await model.load(from: repository) }
@@ -89,7 +88,9 @@ private struct SearchResultsView: View {
                 .scrollContentBackground(.hidden)
             }
         } else {
-            ProgressView().frame(maxWidth: .infinity, maxHeight: .infinity)
+            SkeletonView(kind: .rows)
+                .padding(Spacing.m)
+                .frame(maxWidth: .infinity, maxHeight: .infinity, alignment: .top)
         }
     }
 }

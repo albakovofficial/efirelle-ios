@@ -9,9 +9,6 @@ struct FullscreenPlayerView: View {
     let startedAt: Date
     let playback: StreamPlayback
     let chat: ChatViewModel?
-    let qualities: [LiveStream.Quality]
-    let selectedQuality: URL?
-    let onSelectQuality: (URL) -> Void
 
     @State private var controlsShown = true
     @State private var showsChat = false
@@ -24,7 +21,10 @@ struct FullscreenPlayerView: View {
     var body: some View {
         HStack(spacing: 0) {
             ZStack {
-                VideoSurface(playback: playback, tone: stream.tone, hasVideo: stream.playbackURL != nil)
+                VideoSurface(playback: playback, tone: stream.tone, hasVideo: stream.playbackURL != nil && !playback.isAudioOnly)
+                if playback.isAudioOnly {
+                    AudioOnlyOverlay(tone: stream.tone) { playback.setAudioOnly(false) }
+                }
                 if controlsShown {
                     controls.transition(.opacity)
                 }
@@ -79,7 +79,7 @@ struct FullscreenPlayerView: View {
                 }
                 status.padding(.leading, Spacing.xxs)
                 Spacer()
-                PlaybackMenu(playback: playback, qualities: qualities, selectedQuality: selectedQuality, onSelectQuality: onSelectQuality) {
+                PlaybackMenu(playback: playback) {
                     GlassIcon(systemImage: "gearshape.fill")
                 }
                 if chat != nil {

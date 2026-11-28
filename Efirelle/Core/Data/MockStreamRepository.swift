@@ -44,6 +44,12 @@ struct MockStreamRepository: StreamRepository {
 
     func followedChannels() async throws -> [ChannelStatus] { try await respond(MockData.following) }
 
+    func suggestedChannels(categories: [StreamCategory.ID], limit: Int) async throws -> [ChannelStatus] {
+        let channels = MockData.streams.map { ChannelStatus(channel: $0.channel, stream: $0) }
+        let picked = channels.filter { categories.contains($0.stream?.categoryID ?? "") } + channels.filter { !categories.contains($0.stream?.categoryID ?? "") }
+        return try await respond(Array(picked.prefix(limit)))
+    }
+
     func watch(channel: Channel.ID) async throws -> ChannelWatch {
         guard let watch = MockData.watch(channel) else { throw APIError(status: 404, code: "not_found", message: "Канал не найден") }
         return try await respond(watch)

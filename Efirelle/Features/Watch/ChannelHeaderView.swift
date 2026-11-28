@@ -45,8 +45,39 @@ struct ChannelHeaderView: View {
         .signInSheet(isPresented: $showsSignIn)
     }
 
-    @ViewBuilder
+    /// Главная кнопка и «Поделиться» рядом: авторам — чтобы звать зрителей, зрителям — чтобы звать друзей.
     private var action: some View {
+        HStack(spacing: Spacing.xs) {
+            mainAction
+            ShareLink(
+                item: watch.channel.shareURL,
+                subject: Text(watch.channel.name),
+                message: Text(shareMessage)
+            ) {
+                Image(systemName: "square.and.arrow.up")
+                    .font(.system(size: 17, weight: .semibold))
+                    .frame(width: 22, height: 22)
+            }
+            .buttonStyle(.bordered)
+            .controlSize(.large)
+            .tint(Palette.inkSoft)
+            .accessibilityLabel("Поделиться каналом")
+            .simultaneousGesture(TapGesture().onEnded {
+                Analytics.track(.share, ["what": "channel", "live": .bool(watch.stream != nil)])
+            })
+        }
+    }
+
+    private var shareMessage: String {
+        if let stream = watch.stream {
+            "\(watch.channel.name) сейчас в эфире: «\(stream.title)» — смотрите в Efirelle"
+        } else {
+            "Канал \(watch.channel.name) в Efirelle"
+        }
+    }
+
+    @ViewBuilder
+    private var mainAction: some View {
         if watch.isOwner {
             NavigationLink { StudioView() } label: {
                 Label("Студия", systemImage: "dot.radiowaves.left.and.right")
@@ -73,12 +104,14 @@ struct ChannelHeaderView: View {
                 Label(model.isFollowing ? "Отслеживаете" : "Отслеживать", systemImage: model.isFollowing ? "heart.fill" : "heart")
                     .font(.brandCallout)
                     .frame(maxWidth: .infinity)
+                    .contentTransition(.symbolEffect(.replace))
             }
             .buttonStyle(.borderedProminent)
             .controlSize(.large)
             .tint(model.isFollowing ? Palette.inkSurface : Palette.accent)
             .disabled(model.isUpdatingFollow)
-            .sensoryFeedback(.selection, trigger: model.isFollowing)
+            .accessibilityHint(model.isFollowing ? "Перестать отслеживать канал" : "Канал появится в «Отслеживаемых», придёт уведомление о начале эфира")
+            .followFeedback(isFollowing: model.isFollowing)
         }
     }
 }

@@ -25,6 +25,8 @@ struct AppTabBar: View {
         }
         .padding(.horizontal, Spacing.m)
         .padding(.bottom, Spacing.xxs)
+        // На iPad панель не растягивается на весь экран.
+        .centered(maxWidth: 520)
         .sensoryFeedback(.selection, trigger: selection)
     }
 

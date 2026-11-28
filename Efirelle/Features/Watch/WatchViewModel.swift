@@ -87,6 +87,7 @@ final class WatchViewModel {
             let result = try await repository.setFollowing(target, channel: channel.id)
             isFollowing = result.isFollowing
             followers = result.followers
+            if target, result.isFollowing { Analytics.track(.follow, ["source": "channel"]) }
         } catch {
             isFollowing = !target
         }

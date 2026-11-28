@@ -20,6 +20,7 @@ struct HomeView: View {
                 }
                 .padding(.horizontal, Spacing.m)
                 .padding(.vertical, Spacing.s)
+                .centered(maxWidth: AdaptiveLayout.contentWidth)
             }
             .background(Palette.background)
             .refreshable {
@@ -59,7 +60,7 @@ private struct FollowingTabView: View {
             if live.isEmpty {
                 QuietCard()
             } else {
-                VStack(spacing: Spacing.l) {
+                LazyVGrid(columns: AdaptiveLayout.cardColumns, spacing: Spacing.l) {
                     ForEach(live) { stream in
                         NavigationLink(value: stream.channel) { StreamCardView(stream: stream) }
                             .buttonStyle(.plain)

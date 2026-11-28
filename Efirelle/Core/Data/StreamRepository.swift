@@ -24,6 +24,8 @@ protocol StreamRepository: Sendable {
     /// «Сейчас в эфире» в порядке рекомендаций для зрителя, страницами.
     func recommendedStreams(offset: Int, limit: Int) async throws -> RecommendedStreams
     func followedChannels() async throws -> [ChannelStatus]
+    /// Первый запуск: каналы под выбранные категории, затем популярные. Без своего и уже отслеживаемых.
+    func suggestedChannels(categories: [StreamCategory.ID], limit: Int) async throws -> [ChannelStatus]
 
     // MARK: Канал и чат
 

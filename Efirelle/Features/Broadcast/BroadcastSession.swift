@@ -106,6 +106,7 @@ final class BroadcastSession {
         if await connect() {
             state = .live(since: .now)
             UIApplication.shared.isIdleTimerDisabled = true
+            Analytics.track(.broadcastStart, ["source": "camera"])
         } else {
             target = nil
             state = .failed("Не получилось выйти в эфир. Проверьте интернет и попробуйте ещё раз.")

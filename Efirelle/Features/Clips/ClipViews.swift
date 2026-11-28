@@ -11,7 +11,7 @@ struct ClipsStripView: View {
     var body: some View {
         Group {
             if isVertical {
-                LazyVStack(spacing: Spacing.l) {
+                LazyVGrid(columns: AdaptiveLayout.cardColumns, spacing: Spacing.l) {
                     ForEach(clips) { clip in
                         Button { opened = clip } label: { ClipCardView(clip: clip, isWide: true) }
                             .buttonStyle(.plain)
@@ -107,11 +107,12 @@ struct ClipPlayerView: View {
                 Text("\(clip.channel.name) · \(Formatters.count(clip.views, .views))")
                     .font(.brandCaption)
                     .foregroundStyle(Palette.muted)
-                ShareLink(item: clip.shareURL) {
+                ShareLink(item: clip.shareURL, subject: Text(clip.title), message: Text("«\(clip.title)» — клип с канала \(clip.channel.name) в Efirelle")) {
                     Label("Поделиться", systemImage: "square.and.arrow.up")
                         .frame(maxWidth: .infinity, minHeight: TapTarget.minimum)
                 }
                 .buttonStyle(.borderedProminent)
+                .simultaneousGesture(TapGesture().onEnded { Analytics.track(.share, ["what": "clip"]) })
                 Spacer()
             }
             .padding(Spacing.m)
@@ -140,6 +141,8 @@ struct ClipPlayerView: View {
 /// Записи прошлых эфиров — список с полоской «досмотрено»; запись открывается с места остановки.
 struct RecordingsListView: View {
     let recordings: [Recording]
+    /// Адрес канала — для ссылки «Поделиться» на запись.
+    var channel: String?
     @State private var opened: Recording?
 
     var body: some View {
@@ -163,12 +166,14 @@ struct RecordingsListView: View {
                     }
                     .padding(Spacing.s)
                     .background(Palette.surface, in: .rect(cornerRadius: Radius.m))
+                    .accessibilityElement(children: .combine)
+                    .accessibilityHint(recording.progressSeconds > 0 ? "Продолжить с места остановки" : "Смотреть запись")
                 }
                 .buttonStyle(.plain)
             }
         }
         .fullScreenCover(item: $opened) { recording in
-            RecordingPlayerView(recording: recording)
+            RecordingPlayerView(recording: recording, channel: channel)
         }
     }
 

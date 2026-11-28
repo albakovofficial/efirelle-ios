@@ -23,8 +23,6 @@ struct PlayerView: View {
     @State private var clipError: String?
     @State private var showsClipError = false
     @State private var showsSignIn = false
-    /// Выбранное качество; `nil` — исходное.
-    @State private var selectedQuality: URL?
     @Environment(\.streamRepository) private var repository
     @Environment(Session.self) private var session
 
@@ -38,10 +36,14 @@ struct PlayerView: View {
 
     var body: some View {
         VStack(spacing: Spacing.s) {
-            VideoSurface(playback: playback, tone: stream.tone, hasVideo: stream.playbackURL != nil, isActive: !showsFullscreen)
+            VideoSurface(playback: playback, tone: stream.tone, hasVideo: stream.playbackURL != nil && !playback.isAudioOnly, isActive: !showsFullscreen)
             .aspectRatio(16 / 9, contentMode: .fit)
             .overlay {
-                if isPaused { PausedOverlay() }
+                if isPaused {
+                    PausedOverlay()
+                } else if playback.isAudioOnly {
+                    AudioOnlyOverlay(tone: stream.tone) { playback.setAudioOnly(false) }
+                }
             }
             .clipShape(.rect(cornerRadius: Radius.l))
             .overlay(alignment: .topLeading) {
@@ -55,9 +57,6 @@ struct PlayerView: View {
             PlayerControls(
                 playback: playback,
                 startedAt: startedAt,
-                qualities: stream.qualities,
-                selectedQuality: source,
-                onSelectQuality: { selectedQuality = $0 },
                 onFullscreen: { showsFullscreen = true },
                 onClip: {
                     if session.viewer == nil {
@@ -69,7 +68,10 @@ struct PlayerView: View {
             )
             .padding(.horizontal, Spacing.xxs)
         }
-        .task(id: source) { playback.load(source) }
+        .task(id: stream.qualities) {
+            playback.configure(qualities: stream.qualities, fallback: stream.playbackURL, title: stream.title, artist: stream.channel.name)
+        }
+        .task(id: stream.id) { Analytics.track(.watchStart, ["category": .string(stream.categoryID)]) }
         // Автор вернулся — медиасервер начал поток заново, подхватываем его.
         .onChange(of: isPaused) { _, paused in
             if !paused { playback.reload() }
@@ -87,10 +89,7 @@ struct PlayerView: View {
                 viewers: viewers,
                 startedAt: startedAt,
                 playback: playback,
-                chat: chat,
-                qualities: stream.qualities,
-                selectedQuality: source,
-                onSelectQuality: { selectedQuality = $0 }
+                chat: chat
             )
         }
         .alert("Клип последних 30 секунд", isPresented: $showsClipPrompt) {
@@ -112,18 +111,11 @@ struct PlayerView: View {
         .shadow(color: Palette.accent.opacity(0.12), radius: 30, y: 16)
     }
 
-    /// Адрес потока: выбранное качество, пока оно доступно, иначе исходное.
-    private var source: URL? {
-        if let selectedQuality, stream.qualities.contains(where: { $0.url == selectedQuality }) {
-            return selectedQuality
-        }
-        return stream.playbackURL
-    }
-
     private func createClip() async {
         let title = clipTitle.trimmingCharacters(in: .whitespaces)
         do {
             createdClip = try await repository.createClip(title: title.isEmpty ? "Момент эфира" : title, channel: stream.channel.id)
+            Analytics.track(.clipCreated)
             clipTitle = ""
         } catch {
             clipError = error.localizedDescription
@@ -148,5 +140,32 @@ struct PausedOverlay: View {
         .padding(Spacing.m)
         .background(.black.opacity(0.55), in: .rect(cornerRadius: Radius.m))
         .accessibilityElement(children: .combine)
+    }
+}
+
+/// «Только звук»: вместо видео — обложка; звук играет и при заблокированном экране.
+struct AudioOnlyOverlay: View {
+    let tone: Tone
+    let onShowVideo: () -> Void
+
+    var body: some View {
+        VStack(spacing: Spacing.xs) {
+            Image(systemName: "headphones")
+                .font(.system(size: 30, weight: .semibold))
+                .symbolEffect(.variableColor.iterative, options: .repeating)
+            Text("Только звук")
+                .font(.brandHeadline)
+            Text("Играет и при заблокированном экране")
+                .font(.brandCaption)
+                .opacity(0.8)
+            Button("Вернуть видео", action: onShowVideo)
+                .font(.brandCaption)
+                .buttonStyle(.bordered)
+                .tint(tone.ink)
+                .padding(.top, Spacing.xxs)
+        }
+        .foregroundStyle(tone.ink)
+        .multilineTextAlignment(.center)
+        .padding(Spacing.m)
     }
 }

@@ -6,7 +6,7 @@ struct BlockedUsersView: View {
     @State private var state: LoadState<[BlockedUser]> = .idle
 
     var body: some View {
-        LoadStateView(state: state, retry: load) { users in
+        LoadStateView(state: state, retry: load, skeleton: .rows) { users in
             if users.isEmpty {
                 ContentUnavailableView(
                     "Никого нет",

@@ -6,9 +6,6 @@ struct PlayerControls: View {
     let playback: StreamPlayback
     /// Когда начался эфир — для тикающей длительности.
     let startedAt: Date
-    let qualities: [LiveStream.Quality]
-    let selectedQuality: URL?
-    let onSelectQuality: (URL) -> Void
     let onFullscreen: () -> Void
     /// «Клип» — последние 30 секунд эфира.
     var onClip: (() -> Void)?
@@ -29,7 +26,7 @@ struct PlayerControls: View {
             if let onClip {
                 ControlButton(systemImage: "scissors", label: "Сделать клип", action: onClip)
             }
-            PlaybackMenu(playback: playback, qualities: qualities, selectedQuality: selectedQuality, onSelectQuality: onSelectQuality) {
+            PlaybackMenu(playback: playback) {
                 ControlIcon(systemImage: "ellipsis")
             }
             ControlButton(systemImage: "arrow.up.left.and.arrow.down.right", label: "Во весь экран", action: onFullscreen)

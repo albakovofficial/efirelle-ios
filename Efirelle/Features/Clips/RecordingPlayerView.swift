@@ -6,6 +6,8 @@ import SwiftUI
 /// и запоминает новое место раз в 15 секунд и при закрытии — для «Продолжить просмотр».
 struct RecordingPlayerView: View {
     let recording: Recording
+    /// Адрес канала — для «Поделиться»; без него кнопки нет.
+    var channel: String?
 
     @State private var player: AVPlayer?
     @State private var timeObserver: Any?
@@ -21,14 +23,28 @@ struct RecordingPlayerView: View {
             if let player {
                 VideoPlayer(player: player).ignoresSafeArea()
             }
-            Button { dismiss() } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: TapTarget.minimum, height: TapTarget.minimum)
-                    .background(.black.opacity(0.5), in: .circle)
+            HStack {
+                Button { dismiss() } label: {
+                    Image(systemName: "xmark")
+                        .font(.system(size: 16, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: TapTarget.minimum, height: TapTarget.minimum)
+                        .background(.black.opacity(0.5), in: .circle)
+                }
+                .accessibilityLabel("Закрыть")
+                Spacer()
+                if let channel {
+                    ShareLink(item: DeepLink.recording(channel: channel, id: recording.id).url, message: Text("Запись эфира «\(recording.title)» в Efirelle")) {
+                        Image(systemName: "square.and.arrow.up")
+                            .font(.system(size: 16, weight: .bold))
+                            .foregroundStyle(.white)
+                            .frame(width: TapTarget.minimum, height: TapTarget.minimum)
+                            .background(.black.opacity(0.5), in: .circle)
+                    }
+                    .accessibilityLabel("Поделиться записью")
+                    .simultaneousGesture(TapGesture().onEnded { Analytics.track(.share, ["what": "recording"]) })
+                }
             }
-            .accessibilityLabel("Закрыть")
             .padding(Spacing.m)
         }
         .task { start() }

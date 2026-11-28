@@ -14,7 +14,7 @@ struct WatchView: View {
     }
 
     var body: some View {
-        LoadStateView(state: model.state, retry: { await model.load(from: repository) }) { watch in
+        LoadStateView(state: model.state, retry: { await model.load(from: repository) }, skeleton: .watch) { watch in
             if horizontalSizeClass == .regular {
                 HStack(alignment: .top, spacing: Spacing.l) {
                     ScrollView { mainColumn(watch) }
@@ -61,7 +61,7 @@ struct WatchView: View {
                 }
             }
             if !watch.recordings.isEmpty {
-                RecordingsListView(recordings: watch.recordings)
+                RecordingsListView(recordings: watch.recordings, channel: watch.channel.id)
             }
         }
     }

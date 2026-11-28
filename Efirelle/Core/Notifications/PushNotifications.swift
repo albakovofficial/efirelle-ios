@@ -3,15 +3,15 @@ import Observation
 import UIKit
 import UserNotifications
 
-/// Уведомления на iPhone: разрешение, токен устройства для сервера и переход в эфир по нажатию
-/// (из уведомления, Live Activity или ссылки efirelle://channel/<адрес>).
+/// Уведомления на iPhone: разрешение, токен устройства для сервера и переходы извне —
+/// по нажатию на уведомление, Live Activity или ссылку efirelle.ru (эфир, запись, клип).
 /// Один объект на приложение — его держит `AppDelegate`, который получает токен от системы.
 @MainActor
 @Observable
 final class PushNotifications {
     private(set) var authorization: UNAuthorizationStatus = .notDetermined
-    /// Канал из нажатого уведомления — корневой экран откроет его и сбросит значение.
-    var pendingChannel: Channel?
+    /// Куда перейти: из уведомления, Live Activity или ссылки. Корневой экран откроет и сбросит значение.
+    var pendingLink: DeepLink?
     private var deviceToken: String?
     private var repository: (any StreamRepository)?
     private let liveActivities = LiveActivities()
@@ -63,16 +63,17 @@ final class PushNotifications {
         try? await repository.unregisterDevice(token: token)
     }
 
-    /// Ссылка efirelle://channel/<адрес> — из Live Activity. Возвращает, узнали ли ссылку.
+    /// Ссылка сайта (efirelle.ru/live/…, /clip/…) или efirelle://channel/<адрес> из Live Activity.
+    /// Возвращает, узнали ли ссылку.
     @discardableResult
     func open(url: URL) -> Bool {
-        guard url.scheme == "efirelle", url.host() == "channel", let slug = url.pathComponents.dropFirst().first else { return false }
-        open(channel: slug)
+        guard let link = DeepLink(url: url) else { return false }
+        pendingLink = link
         return true
     }
 
     func open(channel slug: String) {
-        pendingChannel = Channel(id: slug, name: slug, initials: "", tone: .lavender, followers: 0)
+        pendingLink = .channel(slug)
     }
 
     nonisolated static func hexString(_ data: Data) -> String {

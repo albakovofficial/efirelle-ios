@@ -1,9 +1,12 @@
 import AVFoundation
 import AVKit
+import MediaPlayer
 import Observation
 
-/// Воспроизведение эфира: один плеер на экран канала и полный экран, картинка в картинке.
+/// Воспроизведение эфира: один плеер на экран канала и полный экран, картинка в картинке,
+/// качество («Авто» или выбранное) и режим «Только звук».
 /// Картинка в картинке включается кнопкой и сама — когда приложение сворачивают во время просмотра.
+/// «Только звук» играет дальше при заблокированном экране и свёрнутом приложении, как подкаст.
 @MainActor
 @Observable
 final class StreamPlayback {
@@ -13,25 +16,140 @@ final class StreamPlayback {
     /// Зритель ставил на паузу — смотрит с отставанием.
     private(set) var isBehindLive = false
     private(set) var isPictureInPictureActive = false
+    /// Качества эфира от лучшего к худшему; первое — исходное.
+    private(set) var qualities: [LiveStream.Quality] = []
+    private(set) var selection: QualitySelection = .auto
+    /// Ступень, которую сейчас выбрало «Авто».
+    private(set) var autoIndex = 0
+    /// Видео не показываем и не грузим лишнего: самое лёгкое качество, звук продолжается в фоне.
+    private(set) var isAudioOnly = false
 
     var isPictureInPictureSupported: Bool { AVPictureInPictureController.isPictureInPictureSupported() }
 
-    @ObservationIgnored private var url: URL?
+    /// Что играет сейчас — для подписи «Авто · 720p».
+    var currentQuality: LiveStream.Quality? {
+        guard let url else { return nil }
+        return qualities.first { $0.url == url }
+    }
+
+    private var url: URL?
+    @ObservationIgnored private var fallbackURL: URL?
     @ObservationIgnored private var pictureInPicture: AVPictureInPictureController?
     @ObservationIgnored private weak var pictureInPictureLayer: AVPlayerLayer?
     @ObservationIgnored private lazy var pictureInPictureDelegate = PictureInPictureDelegate { [weak self] active in
         self?.isPictureInPictureActive = active
     }
+    @ObservationIgnored private var monitor: Task<Void, Never>?
+    @ObservationIgnored private var lastSwitch = Date.now
+    @ObservationIgnored private var lastStalls = 0
+    @ObservationIgnored private var nowPlaying = NowPlaying()
+    @ObservationIgnored private var title = ""
+    @ObservationIgnored private var artist = ""
+
+    /// Качества эфира и подпись для экрана блокировки. Выбранное качество пропало (перекодирование выключили) — снова «Авто».
+    func configure(qualities: [LiveStream.Quality], fallback: URL?, title: String, artist: String) {
+        let isFirst = self.qualities.isEmpty && url == nil
+        self.qualities = qualities
+        fallbackURL = fallback
+        self.title = title
+        self.artist = artist
+        if case .fixed(let chosen) = selection, !qualities.contains(where: { $0.url == chosen }) {
+            selection = .auto
+        }
+        if isFirst || autoIndex >= qualities.count {
+            autoIndex = AutoQualityPolicy.initialIndex(count: qualities.count)
+        }
+        apply()
+        if isAudioOnly { nowPlaying.show(title: title, artist: artist, playback: self) }
+    }
+
+    func select(_ selection: QualitySelection) {
+        guard selection != self.selection else { return }
+        self.selection = selection
+        if selection == .auto { autoIndex = AutoQualityPolicy.initialIndex(count: qualities.count) }
+        apply()
+    }
+
+    /// «Только звук»: картинку убираем, поток — самый лёгкий, на экране блокировки — название эфира и пауза.
+    func setAudioOnly(_ enabled: Bool) {
+        guard enabled != isAudioOnly else { return }
+        isAudioOnly = enabled
+        if enabled {
+            // Без слоя видео система не останавливает звук при сворачивании, а картинка в картинке не нужна.
+            if isPictureInPictureActive { pictureInPicture?.stopPictureInPicture() }
+            pictureInPictureLayer?.player = nil
+            pictureInPicture = nil
+            pictureInPictureLayer = nil
+            nowPlaying.show(title: title, artist: artist, playback: self)
+            Analytics.track(.audioOnly)
+        } else {
+            nowPlaying.clear()
+        }
+        apply()
+    }
 
     /// Новый адрес (другое качество) — меняем поток, не трогая паузу и звук.
-    func load(_ url: URL?) {
+    private func load(_ url: URL?) {
         guard url != self.url else { return }
         self.url = url
-        // Звук эфира слышен и при выключенном беззвучном режиме, и в картинке в картинке.
+        lastSwitch = .now
+        lastStalls = 0
+        // Звук эфира слышен и при выключенном беззвучном режиме, и в картинке в картинке, и в фоне.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         player.replaceCurrentItem(with: url.map { AVPlayerItem(url: $0) })
         player.isMuted = isMuted
         if isPlaying { player.play() }
+    }
+
+    /// Адрес по выбору: «Только звук» — самый лёгкий; «Авто» — ступень по интернету; иначе выбранный.
+    private var resolvedURL: URL? {
+        guard !qualities.isEmpty else { return fallbackURL }
+        if isAudioOnly { return qualities.last?.url }
+        switch selection {
+        case .fixed(let url):
+            return url
+        case .auto:
+            return qualities[min(autoIndex, qualities.count - 1)].url
+        }
+    }
+
+    private func apply() {
+        load(resolvedURL)
+        startMonitor()
+    }
+
+    /// «Авто» раз в несколько секунд смотрит на задержки и скорость загрузки.
+    private func startMonitor() {
+        monitor?.cancel()
+        monitor = nil
+        guard selection == .auto, qualities.count > 1, !isAudioOnly else { return }
+        monitor = Task { [weak self] in
+            while !Task.isCancelled {
+                try? await Task.sleep(for: .seconds(3))
+                guard let self, !Task.isCancelled else { return }
+                self.evaluate()
+            }
+        }
+    }
+
+    private func evaluate() {
+        guard selection == .auto, isPlaying, let item = player.currentItem else { return }
+        let event = item.accessLog()?.events.last
+        let stalls = event?.numberOfStalls ?? 0
+        let isWaiting = player.timeControlStatus == .waitingToPlayAtSpecifiedRate && player.reasonForWaitingToPlay == AVPlayer.WaitingReason.toMinimizeStalls
+        let stalled = stalls > lastStalls || isWaiting
+        lastStalls = stalls
+        let observed = event.flatMap { $0.observedBitrate > 0 ? $0.observedBitrate : nil }
+        let next = AutoQualityPolicy.next(
+            current: autoIndex,
+            bitrates: qualities.map(AutoQualityPolicy.bitrate(of:)),
+            observed: observed,
+            stalled: stalled,
+            stableFor: Date.now.timeIntervalSince(lastSwitch)
+        )
+        guard next != autoIndex else { return }
+        autoIndex = next
+        load(resolvedURL)
     }
 
     /// Тот же адрес заново — когда поток перезапустился (автор вернулся после паузы).
@@ -43,13 +161,18 @@ final class StreamPlayback {
     }
 
     func togglePlay() {
-        isPlaying.toggle()
-        if isPlaying {
+        setPlaying(!isPlaying)
+    }
+
+    func setPlaying(_ playing: Bool) {
+        isPlaying = playing
+        if playing {
             player.play()
         } else {
             player.pause()
             isBehindLive = true
         }
+        nowPlaying.update(isPlaying: playing)
     }
 
     func toggleMute() {
@@ -64,6 +187,7 @@ final class StreamPlayback {
         isPlaying = true
         isBehindLive = false
         player.play()
+        nowPlaying.update(isPlaying: true)
     }
 
     func togglePictureInPicture() {
@@ -77,6 +201,7 @@ final class StreamPlayback {
 
     /// Видимый слой видео (на экране канала или в полном экране) — к нему привязывается картинка в картинке.
     func attach(_ layer: AVPlayerLayer) {
+        guard !isAudioOnly else { return }
         layer.player = player
         guard isPictureInPictureSupported, layer !== pictureInPictureLayer, !isPictureInPictureActive else { return }
         let controller = AVPictureInPictureController(playerLayer: layer)
@@ -88,7 +213,64 @@ final class StreamPlayback {
 
     /// Ушли с экрана канала: без картинки в картинке звук не должен продолжаться.
     func stopIfNotInPictureInPicture() {
-        if !isPictureInPictureActive { player.pause() }
+        guard !isPictureInPictureActive else { return }
+        player.pause()
+        monitor?.cancel()
+        monitor = nil
+        nowPlaying.clear()
+    }
+}
+
+/// Экран блокировки и Пункт управления в режиме «Только звук»: название эфира, канал, пауза и продолжение.
+@MainActor
+private final class NowPlaying {
+    private var targets: [Any] = []
+
+    func show(title: String, artist: String, playback: StreamPlayback) {
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = [
+            MPMediaItemPropertyTitle: title,
+            MPMediaItemPropertyArtist: artist,
+            MPNowPlayingInfoPropertyIsLiveStream: true,
+            MPNowPlayingInfoPropertyPlaybackRate: playback.isPlaying ? 1.0 : 0.0,
+        ]
+        guard targets.isEmpty else { return }
+        let center = MPRemoteCommandCenter.shared()
+        // Команды приходят от системы; на главный поток переходим сами.
+        targets = [
+            center.playCommand.addTarget { @Sendable [weak playback] _ in
+                let target = playback
+                DispatchQueue.main.async { MainActor.assumeIsolated { target?.setPlaying(true) } }
+                return .success
+            },
+            center.pauseCommand.addTarget { @Sendable [weak playback] _ in
+                let target = playback
+                DispatchQueue.main.async { MainActor.assumeIsolated { target?.setPlaying(false) } }
+                return .success
+            },
+            center.togglePlayPauseCommand.addTarget { @Sendable [weak playback] _ in
+                let target = playback
+                DispatchQueue.main.async { MainActor.assumeIsolated { target?.togglePlay() } }
+                return .success
+            },
+        ]
+    }
+
+    func update(isPlaying: Bool) {
+        guard var info = MPNowPlayingInfoCenter.default().nowPlayingInfo, !targets.isEmpty else { return }
+        info[MPNowPlayingInfoPropertyPlaybackRate] = isPlaying ? 1.0 : 0.0
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = info
+    }
+
+    func clear() {
+        guard !targets.isEmpty else { return }
+        let center = MPRemoteCommandCenter.shared()
+        for target in targets {
+            center.playCommand.removeTarget(target)
+            center.pauseCommand.removeTarget(target)
+            center.togglePlayPauseCommand.removeTarget(target)
+        }
+        targets = []
+        MPNowPlayingInfoCenter.default().nowPlayingInfo = nil
     }
 }
 

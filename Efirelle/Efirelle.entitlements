@@ -5,5 +5,10 @@
 	<!-- Push-уведомления: development для отладки, production для TestFlight и App Store (APS_ENVIRONMENT в project.yml). -->
 	<key>aps-environment</key>
 	<string>$(APS_ENVIRONMENT)</string>
+	<!-- Universal Links: ссылки efirelle.ru на эфир, запись и клип открывают приложение (файл на сайте — .well-known/apple-app-site-association). -->
+	<key>com.apple.developer.associated-domains</key>
+	<array>
+		<string>applinks:efirelle.ru</string>
+	</array>
 </dict>
 </plist>

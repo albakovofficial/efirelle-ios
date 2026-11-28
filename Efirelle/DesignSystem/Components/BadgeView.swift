@@ -43,6 +43,8 @@ struct BadgeView: View {
             .padding(.horizontal, size == .small ? 6 : 9)
             .padding(.vertical, size == .small ? 3 : 5)
             .background(style.background, in: .rect(cornerRadius: size == .small ? 6 : 8))
+            // «LIVE» и заглавные VoiceOver читает по буквам — даём человеческое название.
+            .accessibilityLabel(style.isLive ? "В эфире" : text)
     }
 }
 

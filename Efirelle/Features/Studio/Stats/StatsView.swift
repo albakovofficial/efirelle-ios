@@ -7,7 +7,7 @@ struct StatsView: View {
     @Environment(\.streamRepository) private var repository
 
     var body: some View {
-        LoadStateView(state: model.state, retry: { await model.load(from: repository) }) { stats in
+        LoadStateView(state: model.state, retry: { await model.load(from: repository) }, skeleton: .form) { stats in
             ScrollView {
                 VStack(alignment: .leading, spacing: Spacing.m) {
                     summary(stats.summary)
@@ -32,7 +32,7 @@ struct StatsView: View {
     }
 
     private func summary(_ summary: ChannelStats.Summary) -> some View {
-        LazyVGrid(columns: [GridItem(.flexible(), spacing: Spacing.xs), GridItem(.flexible())], spacing: Spacing.xs) {
+        LazyVGrid(columns: [GridItem(.adaptive(minimum: 150), spacing: Spacing.xs)], spacing: Spacing.xs) {
             MetricTile(
                 title: "Средне зрителей",
                 value: Formatters.number(summary.avgViewers.week),

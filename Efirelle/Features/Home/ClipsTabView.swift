@@ -19,7 +19,7 @@ struct ClipsTabView: View {
             case .failed(let message):
                 ContentUnavailableView("Клипы не загрузились", systemImage: "wifi.exclamationmark", description: Text(message))
             default:
-                ProgressView().frame(maxWidth: .infinity).padding()
+                SkeletonView(kind: .cards)
             }
         }
         .task { await load() }

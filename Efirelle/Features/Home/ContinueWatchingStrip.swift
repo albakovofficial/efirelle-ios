@@ -3,7 +3,7 @@ import SwiftUI
 /// «Продолжить просмотр»: начатые записи эфиров с полоской «сколько досмотрено».
 struct ContinueWatchingStrip: View {
     let items: [ContinueWatching]
-    @State private var opened: Recording?
+    @State private var opened: ContinueWatching?
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
@@ -11,7 +11,7 @@ struct ContinueWatchingStrip: View {
             ScrollView(.horizontal) {
                 HStack(alignment: .top, spacing: Spacing.s) {
                     ForEach(items) { item in
-                        Button { opened = item.recording } label: {
+                        Button { opened = item } label: {
                             ContinueCard(item: item)
                         }
                         .buttonStyle(.plain)
@@ -20,7 +20,7 @@ struct ContinueWatchingStrip: View {
             }
             .scrollIndicators(.hidden)
         }
-        .fullScreenCover(item: $opened) { RecordingPlayerView(recording: $0) }
+        .fullScreenCover(item: $opened) { RecordingPlayerView(recording: $0.recording, channel: $0.channel.id) }
     }
 }
 

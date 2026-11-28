@@ -62,7 +62,9 @@ final class AuthViewModel {
         do {
             switch mode {
             case .login:
-                return try await repository.login(email: email, password: password)
+                let viewer = try await repository.login(email: email, password: password)
+                Analytics.track(.signIn)
+                return viewer
             case .register:
                 let form = RegistrationForm(
                     email: email,
@@ -70,7 +72,9 @@ final class AuthViewModel {
                     username: username.trimmingCharacters(in: .whitespaces).lowercased(),
                     displayName: displayName.trimmingCharacters(in: .whitespaces)
                 )
-                return try await repository.register(form)
+                let viewer = try await repository.register(form)
+                Analytics.track(.signUp)
+                return viewer
             case .reset where !isCodeSent:
                 try await repository.requestPasswordReset(email: email)
                 isCodeSent = true

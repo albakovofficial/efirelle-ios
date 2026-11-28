@@ -15,7 +15,7 @@ struct StudioView: View {
     @Environment(BroadcastLauncher.self) private var launcher
 
     var body: some View {
-        LoadStateView(state: model.state, retry: { await model.load(from: repository) }) { studio in
+        LoadStateView(state: model.state, retry: { await model.load(from: repository) }, skeleton: .form) { studio in
             form(studio)
         }
         .background(Palette.background)

@@ -2,6 +2,7 @@ import UIKit
 import UserNotifications
 
 /// Принимает от системы токен для уведомлений, нажатия на уведомления и разрешённые ориентации экрана.
+/// При запуске включает отчёты о сбоях (MetricKit) и отмечает открытие приложения.
 @MainActor
 final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCenterDelegate {
     let push = PushNotifications()
@@ -11,6 +12,8 @@ final class AppDelegate: NSObject, UIApplicationDelegate, UNUserNotificationCent
         didFinishLaunchingWithOptions launchOptions: [UIApplication.LaunchOptionsKey: Any]? = nil
     ) -> Bool {
         UNUserNotificationCenter.current().delegate = self
+        CrashReporter.shared.start()
+        Analytics.track(.appOpen)
         return true
     }
 

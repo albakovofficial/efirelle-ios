@@ -2,7 +2,7 @@ import SwiftUI
 
 /// Знак Efirelle (как на иконке): высокая синяя и низкая бирюзовая полоски — уровень звука,
 /// красная точка над низкой — «в эфире». Каждую часть можно «вырастить» от 0 до 1 — для анимации запуска.
-/// Геометрия — та же, что у иконки приложения (рамка знака 367 × 430).
+/// Геометрия и цвета — те же, что у иконки приложения (рамка знака 367 × 430). Цвета не меняются в тёмной теме.
 struct BrandMark: View {
     var tall: CGFloat = 1
     var short: CGFloat = 1
@@ -11,6 +11,11 @@ struct BrandMark: View {
     var haloScale: CGFloat = 1
     var haloOpacity: CGFloat = 0
 
+    /// Цвета иконки — одинаковые в светлой и тёмной теме.
+    static let blue = Color(hex: 0x2F5BDE)
+    static let turquoise = Color(hex: 0x22C3E6)
+    static let red = Color(hex: 0xD9303A)
+
     private static let width: CGFloat = 367
     private static let height: CGFloat = 430
 
@@ -18,18 +23,18 @@ struct BrandMark: View {
         GeometryReader { proxy in
             let k = proxy.size.width / Self.width
             HStack(alignment: .bottom, spacing: 81 * k) {
-                bar(Palette.accent, k: k, full: 430, progress: tall)
-                bar(Palette.wave, k: k, full: 268, progress: short)
+                bar(Self.blue, k: k, full: 430, progress: tall)
+                bar(Self.turquoise, k: k, full: 268, progress: short)
             }
             .frame(width: Self.width * k, height: Self.height * k, alignment: .bottom)
             .overlay(alignment: .topTrailing) {
                 ZStack {
                     Circle()
-                        .strokeBorder(Palette.live, lineWidth: 10 * k)
+                        .strokeBorder(Self.red, lineWidth: 10 * k)
                         .scaleEffect(haloScale)
                         .opacity(haloOpacity)
                     Circle()
-                        .fill(Palette.live)
+                        .fill(Self.red)
                         .scaleEffect(0.3 + 0.7 * dot)
                         .opacity(dot)
                 }

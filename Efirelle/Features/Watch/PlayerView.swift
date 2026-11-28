@@ -69,6 +69,10 @@ struct PlayerView: View {
             .padding(.horizontal, Spacing.xxs)
         }
         .task(id: stream.qualities) {
+            // Открыли эфир, который играл в ленте, — забираем тот же плеер.
+            if let preview = PreviewHandoff.shared.take(streamID: stream.id) {
+                playback.adopt(preview.player, url: preview.url)
+            }
             playback.configure(qualities: stream.qualities, fallback: stream.playbackURL, title: stream.title, artist: stream.channel.name)
         }
         .task(id: stream.id) { Analytics.track(.watchStart, ["category": .string(stream.categoryID)]) }

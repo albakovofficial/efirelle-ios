@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// Главная: шапка и вкладки. «Отслеживаемые» — ваши эфиры, «Продолжить просмотр» и «Популярные клипы»;
@@ -9,20 +10,41 @@ struct HomeView: View {
     @State private var tab: HomeTab = .following
     /// Меняется при обновлении — «Рекомендации» загружаются заново.
     @State private var refreshID = UUID()
+    /// Автовоспроизведение карточки в центре экрана (без звука).
+    @State private var autoplay = FeedAutoplay()
+    @State private var network = NetworkStatus.shared
+    @AppStorage(AutoplayMode.storageKey) private var autoplayMode: AutoplayMode = .default
+    @Environment(\.accessibilityReduceMotion) private var reduceMotion
+    @Environment(\.scenePhase) private var scenePhase
 
     var body: some View {
         NavigationStack {
-            ScrollView {
-                LazyVStack(alignment: .leading, spacing: Spacing.l) {
-                    HomeHeader(sparks: session.viewer?.sparks)
-                    HomeTabPills(selection: $tab)
-                    content
+            GeometryReader { viewport in
+                let height = viewport.size.height
+                ScrollView {
+                    LazyVStack(alignment: .leading, spacing: Spacing.l) {
+                        HomeHeader(sparks: session.viewer?.sparks)
+                        HomeTabPills(selection: $tab)
+                        content
+                    }
+                    .padding(.horizontal, Spacing.m)
+                    .padding(.vertical, Spacing.s)
+                    .centered(maxWidth: AdaptiveLayout.contentWidth)
+                    // Только карточки ленты играют превью: экраны, открытые отсюда, его не получают.
+                    .environment(\.feedAutoplay, autoplay)
                 }
-                .padding(.horizontal, Spacing.m)
-                .padding(.vertical, Spacing.s)
-                .centered(maxWidth: AdaptiveLayout.contentWidth)
+                .coordinateSpace(.named(FeedAutoplay.coordinateSpace))
+                .onPreferenceChange(FeedCardsKey.self) { cards in
+                    MainActor.assumeIsolated { autoplay.update(cards: cards, viewportHeight: height) }
+                }
             }
             .background(Palette.background)
+            .onAppear { autoplay.isVisible = scenePhase == .active }
+            // Открыли эфир или другую вкладку: играющий плеер оставляем экрану эфира.
+            .onDisappear {
+                autoplay.park()
+                autoplay.isVisible = false
+            }
             .refreshable {
                 refreshID = UUID()
                 await model.load(from: repository)
@@ -32,10 +54,31 @@ struct HomeView: View {
             .appDestinations()
         }
         .task { await model.load(from: repository) }
+        .onChange(of: scenePhase) { _, phase in
+            if phase != .active { autoplay.stop() }
+            autoplay.isVisible = phase == .active
+        }
+        .task(id: AutoplayInputs(mode: autoplayMode, conditions: conditions)) {
+            autoplay.mode = autoplayMode
+            autoplay.conditions = conditions
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .NSProcessInfoPowerStateDidChange).receive(on: RunLoop.main)) { _ in
+            autoplay.conditions = conditions
+        }
         // Гостю отслеживать некого — сразу показываем рекомендации.
         .task(id: session.state) {
             if session.state == .guest { tab = .recommended }
         }
+    }
+
+    /// Сеть, батарея и «Уменьшение движения» — от них зависит, играть ли превью.
+    private var conditions: AutoplayConditions {
+        AutoplayConditions(
+            isExpensiveNetwork: network.isExpensive,
+            isLowData: network.isConstrained,
+            isLowPower: ProcessInfo.processInfo.isLowPowerModeEnabled,
+            reduceMotion: reduceMotion
+        )
     }
 
     /// «Отслеживаемые» — ваши эфиры, «Продолжить просмотр» и «Популярные клипы»; «Рекомендации» — только эфиры.
@@ -93,4 +136,10 @@ private struct FollowingTabView: View {
     HomeView()
         .environment(Session())
         .environment(PushNotifications())
+}
+
+/// Всё, от чего зависит автовоспроизведение, — одним значением для `.task(id:)`.
+private struct AutoplayInputs: Equatable {
+    let mode: AutoplayMode
+    let conditions: AutoplayConditions
 }

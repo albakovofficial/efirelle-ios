@@ -6,7 +6,7 @@ struct StreamRowView: View {
 
     var body: some View {
         HStack(spacing: Spacing.s) {
-            ThumbnailView(tone: stream.tone, cornerRadius: Radius.m)
+            StreamPreview(stream: stream, cornerRadius: Radius.m)
                 .frame(width: 112, height: 68)
                 .overlay(alignment: .bottomLeading) {
                     BadgeView.live(short: true, size: .small)

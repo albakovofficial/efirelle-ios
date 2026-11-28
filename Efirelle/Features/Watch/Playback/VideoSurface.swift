@@ -40,6 +40,8 @@ private struct PlayerLayerView: UIViewRepresentable {
 
     func updateUIView(_ view: LayerView, context: Context) {
         view.playerLayer.videoGravity = gravity
+        // Плеер мог смениться: экран эфира забрал плеер превью из ленты.
+        if view.playerLayer.player !== playback.player { view.playerLayer.player = playback.player }
         if isActive { playback.attach(view.playerLayer) }
     }
 

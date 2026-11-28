@@ -10,7 +10,8 @@ import Observation
 @MainActor
 @Observable
 final class StreamPlayback {
-    let player = AVPlayer()
+    /// Свой плеер или переданный лентой (`adopt`) — тогда видео продолжается без новой загрузки.
+    private(set) var player = AVPlayer()
     private(set) var isPlaying = true
     private(set) var isMuted = false
     /// Зритель ставил на паузу — смотрит с отставанием.
@@ -45,10 +46,25 @@ final class StreamPlayback {
     @ObservationIgnored private var nowPlaying = NowPlaying()
     @ObservationIgnored private var title = ""
     @ObservationIgnored private var artist = ""
+    @ObservationIgnored private var isConfigured = false
+
+    /// Плеер превью из ленты: эфир продолжается с той же секунды, только со звуком.
+    func adopt(_ player: AVPlayer, url: URL) {
+        guard !isConfigured else { return }
+        self.player.pause()
+        self.player = player
+        self.url = url
+        lastSwitch = .now
+        try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        player.isMuted = isMuted
+        player.preventsDisplaySleepDuringVideoPlayback = true
+        if isPlaying { player.play() }
+    }
 
     /// Качества эфира и подпись для экрана блокировки. Выбранное качество пропало (перекодирование выключили) — снова «Авто».
     func configure(qualities: [LiveStream.Quality], fallback: URL?, title: String, artist: String) {
-        let isFirst = self.qualities.isEmpty && url == nil
+        let isFirst = !isConfigured
+        isConfigured = true
         self.qualities = qualities
         fallbackURL = fallback
         self.title = title
@@ -56,7 +72,10 @@ final class StreamPlayback {
         if case .fixed(let chosen) = selection, !qualities.contains(where: { $0.url == chosen }) {
             selection = .auto
         }
-        if isFirst || autoIndex >= qualities.count {
+        if isFirst, let url, let index = qualities.firstIndex(where: { $0.url == url }) {
+            // Плеер пришёл из ленты: «Авто» начинает с того качества, что уже играет, — без перезагрузки.
+            autoIndex = index
+        } else if isFirst || autoIndex >= qualities.count {
             autoIndex = AutoQualityPolicy.initialIndex(count: qualities.count)
         }
         apply()

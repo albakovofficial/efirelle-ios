@@ -21,6 +21,8 @@ struct LiveStream: Identifiable, Hashable, Sendable, Decodable {
     let qualities: [Quality]
     /// Автор временно пропал (свернул приложение, звонок, нет интернета) — эфир ждёт его.
     let paused: Bool
+    /// Свежий кадр эфира (сервер снимает раз в минуту); `nil` — показываем обложку цвета категории.
+    let thumbnailURL: URL?
 
     /// Один из вариантов качества: «Источник», «720p», «480p».
     struct Quality: Hashable, Sendable, Decodable {
@@ -30,7 +32,8 @@ struct LiveStream: Identifiable, Hashable, Sendable, Decodable {
 
     init(
         id: String, channel: Channel, title: String, category: String, categoryID: String, tags: [String],
-        viewers: Int, duration: Duration, status: String, tone: Tone, playbackURL: URL? = nil, qualities: [Quality] = [], paused: Bool = false
+        viewers: Int, duration: Duration, status: String, tone: Tone, playbackURL: URL? = nil, qualities: [Quality] = [], paused: Bool = false,
+        thumbnailURL: URL? = nil
     ) {
         self.id = id
         self.channel = channel
@@ -45,10 +48,14 @@ struct LiveStream: Identifiable, Hashable, Sendable, Decodable {
         self.playbackURL = playbackURL
         self.qualities = qualities
         self.paused = paused
+        self.thumbnailURL = thumbnailURL
     }
 
+    /// Поток для превью в ленте: самое лёгкое качество (480p, если есть), иначе исходное.
+    var previewURL: URL? { qualities.last?.url ?? playbackURL }
+
     private enum CodingKeys: String, CodingKey {
-        case id, channel, title, category, categoryId, tags, viewers, durationSeconds, status, tone, playbackUrl, qualities, paused
+        case id, channel, title, category, categoryId, tags, viewers, durationSeconds, status, tone, playbackUrl, qualities, paused, thumbnailUrl
     }
 
     init(from decoder: any Decoder) throws {
@@ -66,5 +73,6 @@ struct LiveStream: Identifiable, Hashable, Sendable, Decodable {
         playbackURL = try container.decodeIfPresent(URL.self, forKey: .playbackUrl)
         qualities = try container.decodeIfPresent([Quality].self, forKey: .qualities) ?? []
         paused = try container.decodeIfPresent(Bool.self, forKey: .paused) ?? false
+        thumbnailURL = try container.decodeIfPresent(URL.self, forKey: .thumbnailUrl)
     }
 }

@@ -16,6 +16,7 @@ struct ProfileView: View {
                 } else {
                     guest
                 }
+                AutoplaySection()
                 documents
                 if session.viewer != nil {
                     Section {

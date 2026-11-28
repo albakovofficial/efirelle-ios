@@ -1,13 +1,14 @@
 import SwiftUI
 
-/// Карточка эфира во всю ширину: крупное превью с «В ЭФИРЕ» и числом зрителей,
-/// под ним аватар в красном кольце эфира, название и «канал · категория».
+/// Карточка эфира во всю ширину: крупное превью (настоящий кадр, а в ленте — живое видео без звука)
+/// с «В ЭФИРЕ» и числом зрителей, под ним аватар в красном кольце эфира, название и «канал · категория».
 struct StreamCardView: View {
     let stream: LiveStream
+    @Environment(\.feedAutoplay) private var autoplay
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
-            ThumbnailView(tone: stream.tone, cornerRadius: Radius.xl)
+            StreamPreview(stream: stream)
                 .aspectRatio(16 / 9, contentMode: .fit)
                 .overlay(alignment: .topLeading) {
                     HStack(spacing: 6) {
@@ -47,6 +48,11 @@ struct StreamCardView: View {
         .contentShape(.rect)
         .accessibilityElement(children: .combine)
         .accessibilityHint("Открыть эфир")
+        .accessibilityActions {
+            if let autoplay, autoplay.activeID == stream.id {
+                Button(autoplay.isMuted ? "Включить звук превью" : "Выключить звук превью") { autoplay.toggleMute() }
+            }
+        }
     }
 }
 

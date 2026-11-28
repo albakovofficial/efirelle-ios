@@ -37,7 +37,8 @@ struct LaunchAnimationView: View {
         withAnimation(.spring(duration: 0.8, bounce: 0)) { tall = 1 }
         try? await Task.sleep(for: .milliseconds(200))
         withAnimation(.spring(duration: 0.8, bounce: 0)) { short = 1 }
-        try? await Task.sleep(for: .milliseconds(520))
+        // Точка эфира загорается, пока низкая полоска ещё растёт, — так её дольше видно.
+        try? await Task.sleep(for: .milliseconds(380))
         withAnimation(.spring(duration: 0.6, bounce: 0.2)) { dot = 1 }
         // Волна от точки: появляется сразу и за секунду расходится и тает.
         haloOpacity = 0.5
@@ -46,7 +47,7 @@ struct LaunchAnimationView: View {
             haloScale = 3.4
             haloOpacity = 0
         }
-        try? await Task.sleep(for: .milliseconds(850))
+        try? await Task.sleep(for: .milliseconds(1000))
         onFinish()
     }
 }

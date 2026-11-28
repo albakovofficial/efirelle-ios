@@ -1,9 +1,9 @@
 import SwiftUI
 
-/// Вкладка «В эфире»: все идущие эфиры крупными карточками в порядке рекомендаций для зрителя.
-/// Подгружаются страницами по мере прокрутки.
+/// Вкладка «Рекомендации»: идущие эфиры в порядке рекомендаций для зрителя, крупными карточками.
+/// Сначала несколько, остальные — по кнопке «Показать ещё», чтобы ниже были видны записи и клипы.
 struct LiveTabView: View {
-    private static let pageSize = 20
+    static let pageSize = 6
 
     @Environment(\.streamRepository) private var repository
     @State private var streams: [LiveStream] = []
@@ -21,17 +21,24 @@ struct LiveTabView: View {
                         StreamCardView(stream: stream)
                     }
                     .buttonStyle(.plain)
-                    .onAppear {
-                        if stream.id == streams.last?.id { Task { await loadMore() } }
-                    }
                 }
             }
             if isLoading {
                 if streams.isEmpty {
                     SkeletonView(kind: .cards)
                 } else {
-                    ProgressView().frame(maxWidth: .infinity).padding()
+                    ProgressView().frame(maxWidth: .infinity, minHeight: TapTarget.minimum)
                 }
+            } else if let total, streams.count < total {
+                Button {
+                    Task { await loadMore() }
+                } label: {
+                    Text("Показать ещё")
+                        .font(.brandCallout)
+                        .frame(maxWidth: .infinity, minHeight: TapTarget.minimum)
+                }
+                .buttonStyle(.bordered)
+                .tint(Palette.accent)
             }
         }
         .task { if streams.isEmpty { await loadMore() } }

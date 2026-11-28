@@ -1,51 +1,53 @@
 import SwiftUI
 
-/// Вкладки главной.
+/// Вкладки главной: ваши каналы в эфире и рекомендации.
 enum HomeTab: String, CaseIterable, Identifiable {
     case following
-    case live
-    case clips
+    case recommended
 
     var id: Self { self }
 
     var title: String {
         switch self {
-        case .following: "Отслеживаемое"
-        case .live: "В эфире"
-        case .clips: "Клипы"
+        case .following: "Отслеживаемые"
+        case .recommended: "Рекомендации"
         }
     }
 }
 
-/// Вкладки-таблетки: выбранная — синяя, остальные — белые.
+/// Переключатель вкладок на всю ширину: белая подложка, выбранная половина — синяя и плавно переезжает.
 struct HomeTabPills: View {
     @Binding var selection: HomeTab
     @Namespace private var pill
 
     var body: some View {
-        HStack(spacing: 6) {
+        HStack(spacing: 4) {
             ForEach(HomeTab.allCases) { tab in
                 let isSelected = tab == selection
                 Button {
-                    withAnimation(.snappy(duration: 0.25)) { selection = tab }
+                    withAnimation(.snappy(duration: 0.3)) { selection = tab }
                 } label: {
                     Text(tab.title)
                         .font(.brandCallout)
+                        .lineLimit(1)
+                        .minimumScaleFactor(0.85)
                         .foregroundStyle(isSelected ? .white : Palette.inkSoft)
-                        .padding(.horizontal, 14)
-                        .frame(minHeight: 38)
+                        .frame(maxWidth: .infinity, minHeight: 44)
                         .background {
                             if isSelected {
-                                Capsule().fill(Palette.accent).matchedGeometryEffect(id: "pill", in: pill)
-                            } else {
-                                Capsule().fill(Palette.surface)
+                                RoundedRectangle(cornerRadius: Radius.m)
+                                    .fill(Palette.accent)
+                                    .matchedGeometryEffect(id: "tab", in: pill)
                             }
                         }
+                        .contentShape(.rect)
                 }
                 .buttonStyle(.plain)
-                .accessibilityAddTraits(isSelected ? .isSelected : [])
+                .accessibilityAddTraits(isSelected ? [.isButton, .isSelected] : .isButton)
             }
         }
+        .padding(4)
+        .background(Palette.surface, in: .rect(cornerRadius: Radius.l))
         .sensoryFeedback(.selection, trigger: selection)
     }
 }

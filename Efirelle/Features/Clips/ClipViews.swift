@@ -1,38 +1,75 @@
 import AVKit
 import SwiftUI
 
-/// Клипы: лентой (на канале) или списком во всю ширину (вкладка «Клипы» на главной).
+/// Клипы: лентой широких карточек (на канале) или высоких, как Reels (популярные на главной).
 /// Карточки открывают клип поверх экрана.
 struct ClipsStripView: View {
+    enum Style {
+        case wide
+        case tall
+    }
+
     let clips: [Clip]
-    var isVertical = false
+    var style: Style = .wide
     @State private var opened: Clip?
 
     var body: some View {
-        Group {
-            if isVertical {
-                LazyVGrid(columns: AdaptiveLayout.cardColumns, spacing: Spacing.l) {
-                    ForEach(clips) { clip in
-                        Button { opened = clip } label: { ClipCardView(clip: clip, isWide: true) }
-                            .buttonStyle(.plain)
-                    }
-                }
-            } else {
-                ScrollView(.horizontal, showsIndicators: false) {
-                    LazyHStack(spacing: Spacing.s) {
-                        ForEach(clips) { clip in
-                            Button { opened = clip } label: { ClipCardView(clip: clip) }
-                                .buttonStyle(.plain)
+        ScrollView(.horizontal, showsIndicators: false) {
+            LazyHStack(alignment: .top, spacing: Spacing.s) {
+                ForEach(clips) { clip in
+                    Button { opened = clip } label: {
+                        switch style {
+                        case .wide: ClipCardView(clip: clip)
+                        case .tall: ClipTallCardView(clip: clip)
                         }
                     }
-                    .padding(.horizontal, Spacing.m)
+                    .buttonStyle(.plain)
                 }
-                .padding(.horizontal, -Spacing.m)
             }
+            .padding(.horizontal, Spacing.m)
         }
+        .padding(.horizontal, -Spacing.m)
         .sheet(item: $opened) { clip in
             ClipPlayerView(clip: clip)
         }
+    }
+}
+
+/// Высокая карточка клипа (9:14): по центру ▶, внизу просмотры и длительность, под ней название и канал.
+struct ClipTallCardView: View {
+    let clip: Clip
+
+    var body: some View {
+        VStack(alignment: .leading, spacing: 6) {
+            ThumbnailView(tone: clip.channel.tone, cornerRadius: Radius.l)
+                .frame(width: 128, height: 196)
+                .overlay {
+                    Image(systemName: clip.status == .ready ? "play.fill" : "hourglass")
+                        .font(.system(size: 26, weight: .bold))
+                        .foregroundStyle(clip.channel.tone.ink)
+                }
+                .overlay(alignment: .bottom) {
+                    HStack {
+                        BadgeView(text: Formatters.compact(clip.views), style: .dark, size: .small)
+                            .accessibilityLabel(Formatters.count(clip.views, .views))
+                        Spacer(minLength: 0)
+                        BadgeView(text: "0:\(String(format: "%02d", clip.durationSeconds))", style: .dark, size: .small)
+                    }
+                    .padding(Spacing.xs)
+                }
+            Text(clip.title)
+                .font(.brandCallout)
+                .foregroundStyle(Palette.ink)
+                .lineLimit(2)
+                .multilineTextAlignment(.leading)
+            Text(clip.channel.name)
+                .font(.brandCaption)
+                .foregroundStyle(Palette.muted)
+                .lineLimit(1)
+        }
+        .frame(width: 128, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Смотреть клип")
     }
 }
 

@@ -24,37 +24,57 @@ struct ContinueWatchingStrip: View {
     }
 }
 
+/// Карточка записи: превью с кнопкой ▶, «осталось N мин» и полоской досмотренного по нижнему краю.
 private struct ContinueCard: View {
     let item: ContinueWatching
 
+    private var secondsLeft: Int { max(0, item.recording.durationSeconds - item.recording.progressSeconds) }
+
     var body: some View {
-        VStack(alignment: .leading, spacing: Spacing.xs) {
-            ThumbnailView(tone: item.channel.tone, cornerRadius: Radius.m)
-                .frame(width: 200, height: 112)
+        VStack(alignment: .leading, spacing: 6) {
+            ThumbnailView(tone: item.channel.tone, cornerRadius: Radius.l)
+                .frame(width: 210, height: 118)
+                .overlay {
+                    Image(systemName: "play.fill")
+                        .font(.system(size: 15, weight: .bold))
+                        .foregroundStyle(.white)
+                        .frame(width: 40, height: 40)
+                        .background(.black.opacity(0.5), in: .circle)
+                }
                 .overlay(alignment: .bottomTrailing) {
-                    Text(Formatters.clock(.seconds(item.recording.durationSeconds - item.recording.progressSeconds)))
+                    Text(Self.left(secondsLeft))
                         .font(.brandMicro)
-                        .monospacedDigit()
                         .foregroundStyle(.white)
                         .padding(.horizontal, 6)
                         .padding(.vertical, 3)
                         .background(.black.opacity(0.65), in: .rect(cornerRadius: 6))
-                        .padding(Spacing.xs)
-                        .accessibilityLabel("Осталось \(Formatters.clock(.seconds(item.recording.durationSeconds - item.recording.progressSeconds)))")
+                        .padding(.horizontal, Spacing.xs)
+                        .padding(.bottom, Spacing.s)
                 }
                 .overlay(alignment: .bottom) {
                     WatchedBar(progress: item.recording.progress)
-                        .padding(.horizontal, Spacing.xs)
-                        .padding(.bottom, 2)
                 }
-            Text(item.channel.name)
+                .clipShape(.rect(cornerRadius: Radius.l))
+            Text(item.recording.title)
                 .font(.brandCallout)
                 .foregroundStyle(Palette.ink)
-            Text(item.recording.title)
+                .lineLimit(1)
+            Text(item.channel.name)
                 .font(.brandCaption)
                 .foregroundStyle(Palette.muted)
                 .lineLimit(1)
         }
-        .frame(width: 200, alignment: .leading)
+        .frame(width: 210, alignment: .leading)
+        .accessibilityElement(children: .combine)
+        .accessibilityHint("Продолжить с места остановки")
+    }
+
+    /// «осталось 24 мин», «осталось 1 ч 5 мин».
+    static func left(_ seconds: Int) -> String {
+        let minutes = max(1, Int((Double(seconds) / 60).rounded()))
+        if minutes < 60 { return "осталось \(minutes) мин" }
+        let rest = minutes % 60
+        return rest == 0 ? "осталось \(minutes / 60) ч" : "осталось \(minutes / 60) ч \(rest) мин"
     }
 }
+

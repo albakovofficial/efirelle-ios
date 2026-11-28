@@ -1,36 +1,51 @@
 import AVKit
 import SwiftUI
 
-/// Лента клипов: карточки открывают клип поверх экрана.
+/// Клипы: лентой (на канале) или списком во всю ширину (вкладка «Клипы» на главной).
+/// Карточки открывают клип поверх экрана.
 struct ClipsStripView: View {
     let clips: [Clip]
+    var isVertical = false
     @State private var opened: Clip?
 
     var body: some View {
-        ScrollView(.horizontal, showsIndicators: false) {
-            LazyHStack(spacing: Spacing.s) {
-                ForEach(clips) { clip in
-                    Button { opened = clip } label: { ClipCardView(clip: clip) }
-                        .buttonStyle(.plain)
+        Group {
+            if isVertical {
+                LazyVStack(spacing: Spacing.l) {
+                    ForEach(clips) { clip in
+                        Button { opened = clip } label: { ClipCardView(clip: clip, isWide: true) }
+                            .buttonStyle(.plain)
+                    }
                 }
+            } else {
+                ScrollView(.horizontal, showsIndicators: false) {
+                    LazyHStack(spacing: Spacing.s) {
+                        ForEach(clips) { clip in
+                            Button { opened = clip } label: { ClipCardView(clip: clip) }
+                                .buttonStyle(.plain)
+                        }
+                    }
+                    .padding(.horizontal, Spacing.m)
+                }
+                .padding(.horizontal, -Spacing.m)
             }
-            .padding(.horizontal, Spacing.m)
         }
-        .padding(.horizontal, -Spacing.m)
         .sheet(item: $opened) { clip in
             ClipPlayerView(clip: clip)
         }
     }
 }
 
-/// Карточка клипа: обложка канала, длительность, название и просмотры.
+/// Карточка клипа: обложка канала, длительность, название и просмотры. `isWide` — во всю ширину.
 struct ClipCardView: View {
     let clip: Clip
+    var isWide = false
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.xs) {
             ThumbnailView(tone: clip.channel.tone, cornerRadius: Radius.l)
-                .frame(width: 220, height: 124)
+                .frame(width: isWide ? nil : 220, height: isWide ? nil : 124)
+                .aspectRatio(16 / 9, contentMode: .fit)
                 .overlay {
                     Image(systemName: clip.status == .ready ? "play.fill" : "hourglass")
                         .font(.system(size: 22, weight: .bold))
@@ -54,7 +69,7 @@ struct ClipCardView: View {
                 .foregroundStyle(Palette.muted)
                 .lineLimit(1)
         }
-        .frame(width: 220, alignment: .leading)
+        .frame(width: isWide ? nil : 220, alignment: .leading)
         .accessibilityElement(children: .combine)
     }
 }
@@ -122,7 +137,7 @@ struct ClipPlayerView: View {
     }
 }
 
-/// Записи прошлых эфиров — список, запись открывается в системном плеере.
+/// Записи прошлых эфиров — список с полоской «досмотрено»; запись открывается с места остановки.
 struct RecordingsListView: View {
     let recordings: [Recording]
     @State private var opened: Recording?
@@ -140,6 +155,9 @@ struct RecordingsListView: View {
                         VStack(alignment: .leading, spacing: 2) {
                             Text(recording.title).font(.brandCallout).foregroundStyle(Palette.ink).lineLimit(1)
                             Text(subtitle(recording)).font(.brandCaption).foregroundStyle(Palette.muted)
+                            if recording.progressSeconds > 0 {
+                                WatchedBar(progress: recording.progress).padding(.top, 4)
+                            }
                         }
                         Spacer(minLength: 0)
                     }
@@ -160,33 +178,19 @@ struct RecordingsListView: View {
     }
 }
 
-private struct RecordingPlayerView: View {
-    let recording: Recording
-    @State private var player: AVPlayer?
-    @Environment(\.dismiss) private var dismiss
+/// Тонкая полоска «сколько досмотрено» — у записей и в «Продолжить просмотр».
+struct WatchedBar: View {
+    let progress: Double
 
     var body: some View {
-        ZStack(alignment: .topLeading) {
-            Color.black.ignoresSafeArea()
-            if let player {
-                VideoPlayer(player: player).ignoresSafeArea()
-            }
-            Button { dismiss() } label: {
-                Image(systemName: "xmark")
-                    .font(.system(size: 16, weight: .bold))
-                    .foregroundStyle(.white)
-                    .frame(width: TapTarget.minimum, height: TapTarget.minimum)
-                    .background(.black.opacity(0.5), in: .circle)
-            }
-            .accessibilityLabel("Закрыть")
-            .padding(Spacing.m)
+        GeometryReader { proxy in
+            Capsule()
+                .fill(Palette.line)
+                .overlay(alignment: .leading) {
+                    Capsule().fill(Palette.accent).frame(width: proxy.size.width * progress)
+                }
         }
-        .task {
-            try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
-            let player = AVPlayer(url: recording.url)
-            self.player = player
-            player.play()
-        }
-        .onDisappear { player?.pause() }
+        .frame(height: 3)
+        .accessibilityLabel("Досмотрено \(Int(progress * 100))%")
     }
 }

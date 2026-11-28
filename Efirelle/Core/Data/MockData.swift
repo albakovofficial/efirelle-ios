@@ -99,12 +99,10 @@ enum MockData {
 
     static let home = HomeFeed(
         following: following.filter { $0.stream != nil },
-        featured: Array(streams.prefix(3)),
         moments: moments,
-        categories: categories,
-        forYou: streams,
         upcoming: schedule,
-        clips: []
+        clips: [],
+        continueWatching: []
     )
 
     static let studio = Studio(

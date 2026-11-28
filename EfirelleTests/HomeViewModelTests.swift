@@ -4,33 +4,13 @@ import Testing
 @MainActor
 @Suite("Главная")
 struct HomeViewModelTests {
-    @Test("Загружает ленту")
+    @Test("Загружает ленту «Отслеживаемое»")
     func load() async throws {
         let model = HomeViewModel()
         await model.load(from: MockStreamRepository.instant)
         let feed = try #require(model.state.value)
-        #expect(!feed.featured.isEmpty)
         #expect(!feed.moments.isEmpty)
-        #expect(feed.forYou.count == model.filteredForYou.count)
-        #expect(model.followingLive.count == feed.following.count)
-    }
-
-    @Test("Фильтры ленты", arguments: StreamFilter.allCases)
-    func filter(_ filter: StreamFilter) async throws {
-        let model = HomeViewModel()
-        await model.load(from: MockStreamRepository.instant)
-        model.filter = filter
-        let matches = model.filteredForYou.allSatisfy(filter.includes)
-        #expect(matches)
-    }
-
-    @Test("Категории — по числу зрителей, самые смотрибельные первыми")
-    func categoriesByViewers() async throws {
-        let model = HomeViewModel()
-        await model.load(from: MockStreamRepository.instant)
-        let viewers = model.categories.map(\.viewers)
-        #expect(viewers == viewers.sorted(by: >))
-        #expect(model.categories.count == model.state.value?.categories.count)
+        #expect(feed.following.allSatisfy { $0.stream != nil })
     }
 
     @Test("Ошибка загрузки переводит экран в состояние ошибки")

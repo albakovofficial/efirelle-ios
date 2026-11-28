@@ -1,7 +1,8 @@
 import SwiftUI
 
-/// Все идущие эфиры списком в порядке рекомендаций — по кнопке «Ещё». Подгружаются страницами.
-struct LiveStreamsListView: View {
+/// Вкладка «В эфире»: все идущие эфиры крупными карточками в порядке рекомендаций для зрителя.
+/// Подгружаются страницами по мере прокрутки.
+struct LiveTabView: View {
     private static let pageSize = 20
 
     @Environment(\.streamRepository) private var repository
@@ -10,33 +11,24 @@ struct LiveStreamsListView: View {
     @State private var isLoading = false
 
     var body: some View {
-        List {
+        LazyVStack(spacing: Spacing.l) {
+            if total == 0 {
+                QuietCard()
+            }
             ForEach(streams) { stream in
                 NavigationLink(value: stream.channel) {
-                    StreamRowView(stream: stream)
+                    StreamCardView(stream: stream)
                 }
+                .buttonStyle(.plain)
                 .onAppear {
                     if stream.id == streams.last?.id { Task { await loadMore() } }
                 }
             }
             if isLoading {
-                ProgressView().frame(maxWidth: .infinity)
+                ProgressView().frame(maxWidth: .infinity).padding()
             }
         }
-        .listStyle(.plain)
-        .overlay {
-            if total == 0 {
-                ContentUnavailableView("Эфиров сейчас нет", systemImage: "antenna.radiowaves.left.and.right")
-            }
-        }
-        .navigationTitle(total.map { "Сейчас в эфире · \($0)" } ?? "Сейчас в эфире")
-        .navigationBarTitleDisplayMode(.inline)
         .task { if streams.isEmpty { await loadMore() } }
-        .refreshable {
-            streams = []
-            total = nil
-            await loadMore()
-        }
     }
 
     private func loadMore() async {

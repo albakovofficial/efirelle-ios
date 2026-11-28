@@ -5,13 +5,19 @@ import Foundation
 struct HomeFeed: Hashable, Sendable, Decodable {
     /// Отслеживаемые каналы в эфире (пусто без входа).
     let following: [ChannelStatus]
-    /// Первый элемент — главный эфир витрины.
-    let featured: [LiveStream]
     let moments: [Moment]
-    let categories: [StreamCategory]
-    let forYou: [LiveStream]
     let upcoming: [ScheduledStream]
     let clips: [Clip]
+    /// Начатые и не досмотренные записи (пусто без входа).
+    let continueWatching: [ContinueWatching]
+}
+
+/// Запись, которую зритель начал и не досмотрел.
+struct ContinueWatching: Identifiable, Hashable, Sendable, Decodable {
+    let channel: Channel
+    let recording: Recording
+
+    var id: Recording.ID { recording.id }
 }
 
 struct CategoryStreams: Hashable, Sendable, Decodable {
@@ -160,8 +166,28 @@ struct Recording: Identifiable, Hashable, Sendable, Decodable {
     let durationSeconds: Int
     let peakViewers: Int
     let url: URL
+    /// Где этот зритель остановился, секунд; 0 — не смотрел.
+    var progressSeconds: Int
 
     var startDate: Date? { ISODate.parse(startedAt) }
+    /// Доля просмотренного — для полоски прогресса.
+    var progress: Double { durationSeconds > 0 ? min(1, Double(progressSeconds) / Double(durationSeconds)) : 0 }
+
+    private enum CodingKeys: String, CodingKey {
+        case id, title, category, startedAt, durationSeconds, peakViewers, url, progressSeconds
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        title = try container.decode(String.self, forKey: .title)
+        category = try container.decode(String.self, forKey: .category)
+        startedAt = try container.decode(String.self, forKey: .startedAt)
+        durationSeconds = try container.decode(Int.self, forKey: .durationSeconds)
+        peakViewers = try container.decode(Int.self, forKey: .peakViewers)
+        url = try container.decode(URL.self, forKey: .url)
+        progressSeconds = try container.decodeIfPresent(Int.self, forKey: .progressSeconds) ?? 0
+    }
 }
 
 /// Клип — 30 секунд эфира отдельным файлом.

@@ -47,6 +47,10 @@ protocol StreamRepository: Sendable {
     /// Клип последних 30 секунд идущего эфира; файл готовится около полуминуты.
     func createClip(title: String, channel: Channel.ID) async throws -> Clip
     func clip(_ id: Clip.ID) async throws -> Clip
+    /// Популярные клипы недели.
+    func popularClips() async throws -> [Clip]
+    /// Где зритель остановился в записи эфира — для «Продолжить просмотр».
+    func saveProgress(recording: Recording.ID, seconds: Int) async throws
     func countClipView(_ id: Clip.ID) async
 
     // MARK: Расписание

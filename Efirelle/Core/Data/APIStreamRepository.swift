@@ -15,6 +15,8 @@ struct APIStreamRepository: StreamRepository {
     private struct NotificationPreferences: Codable { let live: Bool }
     private struct DeviceBody: Encodable { let token: String; let environment: PushEnvironment }
     private struct ActivityStartBody: Encodable { let startToken: String? }
+    private struct ProgressBody: Encodable { let positionSeconds: Int }
+    private struct ClipsResponse: Decodable { let clips: [Clip] }
     private struct LiveActivityBody: Encodable { let token: String; let channel: String; let environment: PushEnvironment }
 
     // MARK: Аккаунт
@@ -80,6 +82,15 @@ struct APIStreamRepository: StreamRepository {
 
     func search(_ query: String) async throws -> SearchResults {
         try await client.get("/api/search", query: [URLQueryItem(name: "q", value: query)])
+    }
+
+    func popularClips() async throws -> [Clip] {
+        let response: ClipsResponse = try await client.get("/api/clips")
+        return response.clips
+    }
+
+    func saveProgress(recording: Recording.ID, seconds: Int) async throws {
+        try await client.perform("PUT", "/api/recordings/\(recording)/progress", body: ProgressBody(positionSeconds: seconds))
     }
 
     func recommendedStreams(offset: Int, limit: Int) async throws -> RecommendedStreams {

@@ -26,6 +26,9 @@ struct MockStreamRepository: StreamRepository {
         return try await respond(CategoryStreams(category: category, streams: MockData.streams.filter { $0.categoryID == id }))
     }
 
+    func popularClips() async throws -> [Clip] { try await respond(MockData.home.clips) }
+    func saveProgress(recording: Recording.ID, seconds: Int) async throws { try await respond(()) }
+
     func recommendedStreams(offset: Int, limit: Int) async throws -> RecommendedStreams {
         let page = Array(MockData.streams.dropFirst(offset).prefix(limit))
         return try await respond(RecommendedStreams(streams: page, total: MockData.streams.count))

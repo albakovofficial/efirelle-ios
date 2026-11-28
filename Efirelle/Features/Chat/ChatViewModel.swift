@@ -96,7 +96,7 @@ final class ChatViewModel {
             self.rules = rules
         case .error(let message):
             notice = message
-        case .viewers, .live, .moment:
+        case .viewers, .live, .moment, .paused:
             break
         }
     }

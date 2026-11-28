@@ -60,7 +60,7 @@ final class BroadcastSession {
     @ObservationIgnored private var target: (server: String, streamKey: String)?
     @ObservationIgnored private var statusTask: Task<Void, Never>?
     @ObservationIgnored private var reconnectTask: Task<Void, Never>?
-    @ObservationIgnored private var lifecycleTask: Task<Void, Never>?
+    @ObservationIgnored private var lifecycleTasks: [Task<Void, Never>] = []
 
     /// Спрашивает доступ и включает камеру с микрофоном для предпросмотра.
     func prepare() async {
@@ -125,8 +125,8 @@ final class BroadcastSession {
     /// Завершает эфир и выключает камеру с микрофоном — при закрытии экрана без эфира.
     func shutdown() async {
         await stop()
-        lifecycleTask?.cancel()
-        lifecycleTask = nil
+        lifecycleTasks.forEach { $0.cancel() }
+        lifecycleTasks = []
         await mixer.stopRunning()
         try? await mixer.attachVideo(nil)
         try? await mixer.attachAudio(nil)
@@ -223,22 +223,20 @@ final class BroadcastSession {
     /// Свернули приложение — микрофон замолкает (у зрителей замерший кадр и тишина), вернулись — всё как было.
     /// Звонки iOS прерывает сама; если связь при этом оборвётся, сработает переподключение.
     private func observeLifecycle() {
-        lifecycleTask?.cancel()
-        lifecycleTask = Task { [weak self] in
-            await withTaskGroup(of: Void.self) { group in
-                group.addTask {
-                    for await _ in NotificationCenter.default.notifications(named: UIApplication.didEnterBackgroundNotification) {
-                        await self?.applyMute(true)
-                    }
+        lifecycleTasks.forEach { $0.cancel() }
+        lifecycleTasks = [
+            Task { [weak self] in
+                for await _ in NotificationCenter.default.notifications(named: UIApplication.didEnterBackgroundNotification) {
+                    await self?.applyMute(true)
                 }
-                group.addTask {
-                    for await _ in NotificationCenter.default.notifications(named: UIApplication.willEnterForegroundNotification) {
-                        guard let self else { return }
-                        await self.applyMute(self.isMuted)
-                    }
+            },
+            Task { [weak self] in
+                for await _ in NotificationCenter.default.notifications(named: UIApplication.willEnterForegroundNotification) {
+                    guard let self else { return }
+                    await self.applyMute(self.isMuted)
                 }
-            }
-        }
+            },
+        ]
     }
 
     private func applyMute(_ muted: Bool) async {

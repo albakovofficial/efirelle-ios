@@ -62,6 +62,8 @@ targets:
           - UIInterfaceOrientationLandscapeLeft
           - UIInterfaceOrientationLandscapeRight
         ITSAppUsesNonExemptEncryption: false
+        # Анимации с частотой 120 Гц на iPhone с ProMotion (иначе система ограничивает их 60 Гц).
+        CADisableMinimumFrameDurationOnPhone: true
         NSSupportsLiveActivities: true
         # Ссылки efirelle://channel/<адрес> — по нажатию на Live Activity.
         CFBundleURLTypes:

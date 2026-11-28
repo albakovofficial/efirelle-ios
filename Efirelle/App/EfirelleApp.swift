@@ -12,14 +12,22 @@ struct EfirelleApp: App {
     var body: some Scene {
         WindowGroup {
             RootView()
+                // Пока идёт заставка, приложение чуть отдалено — при её исчезновении мягко «подъезжает».
+                .scaleEffect(showsLaunch ? 0.96 : 1)
                 .overlay {
                     if showsLaunch {
                         LaunchAnimationView {
-                            withAnimation(.easeOut(duration: 0.35)) { showsLaunch = false }
-                            // Первый запуск — после заставки знакомим с приложением.
-                            if OnboardingStore.isNeeded() { showsOnboarding = true }
+                            withAnimation(.smooth(duration: 0.6)) { showsLaunch = false }
+                            // Первый запуск — когда заставка растворится, знакомим с приложением.
+                            if OnboardingStore.isNeeded() {
+                                Task {
+                                    try? await Task.sleep(for: .milliseconds(450))
+                                    showsOnboarding = true
+                                }
+                            }
                         }
-                        .transition(.opacity)
+                        // Уходит, растворяясь и чуть увеличиваясь — как будто пролетаем сквозь знак.
+                        .transition(.asymmetric(insertion: .identity, removal: .opacity.combined(with: .scale(scale: 1.12))))
                     }
                 }
                 .environment(\.streamRepository, repository)

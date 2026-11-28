@@ -1,51 +1,53 @@
 import SwiftUI
 
-/// Анимация запуска «Волна»: от центра расходятся два круга эфира, логотип проявляется,
-/// затем экран растворяется в приложении. Фон совпадает с экраном запуска, поэтому переход незаметен.
-/// С включённым «Уменьшением движения» логотип просто появляется и исчезает.
+/// Анимация запуска: знак иконки собирается на глазах — вырастает высокая полоска, за ней низкая,
+/// загорается красная точка эфира и от неё расходится мягкая волна. Затем экран плавно растворяется,
+/// а приложение под ним чуть приближается (см. `EfirelleApp`).
+/// Пружины без отскока, чтобы движение было текучим; фон совпадает с экраном запуска — шва не видно.
+/// С включённым «Уменьшением движения» знак просто появляется и исчезает.
 struct LaunchAnimationView: View {
     let onFinish: () -> Void
 
-    @State private var wavesOut = false
-    @State private var logoShown = false
+    @State private var tall: CGFloat = 0
+    @State private var short: CGFloat = 0
+    @State private var dot: CGFloat = 0
+    @State private var haloScale: CGFloat = 1
+    @State private var haloOpacity: CGFloat = 0
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
 
     var body: some View {
         ZStack {
             Palette.background.ignoresSafeArea()
-            if !reduceMotion {
-                Wave(color: Palette.wave, isOut: wavesOut)
-                    .animation(.easeOut(duration: 1.3), value: wavesOut)
-                Wave(color: Palette.accent, isOut: wavesOut)
-                    .animation(.easeOut(duration: 1.3).delay(0.22), value: wavesOut)
-            }
-            LogoView(size: 40)
-                .scaleEffect(logoShown || reduceMotion ? 1 : 0.8)
-                .opacity(logoShown ? 1 : 0)
-                .animation(.spring(response: 0.55, dampingFraction: 0.62), value: logoShown)
+            BrandMark(tall: tall, short: short, dot: dot, haloScale: haloScale, haloOpacity: haloOpacity)
+                .frame(width: 92)
         }
-        .task {
-            wavesOut = true
-            try? await Task.sleep(for: .milliseconds(reduceMotion ? 0 : 600))
-            logoShown = true
-            try? await Task.sleep(for: .milliseconds(900))
-            onFinish()
-        }
+        .task { await play() }
         .accessibilityHidden(true)
     }
-}
 
-/// Кольцо, которое расширяется из точки и тает.
-private struct Wave: View {
-    let color: Color
-    let isOut: Bool
-
-    var body: some View {
-        Circle()
-            .strokeBorder(color, lineWidth: 2)
-            .frame(width: 60, height: 60)
-            .scaleEffect(isOut ? 6 : 0.2)
-            .opacity(isOut ? 0 : 1)
+    private func play() async {
+        if reduceMotion {
+            withAnimation(.easeInOut(duration: 0.3)) { (tall, short, dot) = (1, 1, 1) }
+            try? await Task.sleep(for: .milliseconds(700))
+            onFinish()
+            return
+        }
+        // Короткая пауза: первый кадр совпадает с системным экраном запуска.
+        try? await Task.sleep(for: .milliseconds(80))
+        withAnimation(.spring(duration: 0.6, bounce: 0)) { tall = 1 }
+        try? await Task.sleep(for: .milliseconds(140))
+        withAnimation(.spring(duration: 0.6, bounce: 0)) { short = 1 }
+        try? await Task.sleep(for: .milliseconds(380))
+        withAnimation(.spring(duration: 0.5, bounce: 0.2)) { dot = 1 }
+        // Волна от точки: появляется сразу и за секунду расходится и тает.
+        haloOpacity = 0.5
+        try? await Task.sleep(for: .milliseconds(20))
+        withAnimation(.easeOut(duration: 1.1)) {
+            haloScale = 3.4
+            haloOpacity = 0
+        }
+        try? await Task.sleep(for: .milliseconds(600))
+        onFinish()
     }
 }
 

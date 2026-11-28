@@ -44,13 +44,21 @@ open Efirelle.xcodeproj
 
 - **Чат (правило 1.2, пользовательский контент):** фильтр слов при отправке (`Core/Moderation/ContentFilter`), жалоба на сообщение с причиной (долгое нажатие → «Пожаловаться», сообщение сразу скрывается), блокировка автора (`ModerationStore`, сохраняется на устройстве), правила с нулевой терпимостью принимаются перед первым сообщением, контакт поддержки — в правилах чата (кнопка «i»).
 - **Прогнозы (правило 5.3):** участие бесплатное, искры только начисляются за верный ответ, не покупаются и не выводятся. Слова «ставка» в интерфейсе нет.
-- **Манифест конфиденциальности** `Resources/PrivacyInfo.xcprivacy`: без отслеживания и сбора данных, UserDefaults — причина CA92.1.
+- **Манифест конфиденциальности** `Resources/PrivacyInfo.xcprivacy`: без отслеживания и рекламы; отчёты о сбоях и простая аналитика (Crash Data, Performance Data, Product Interaction, Device ID — «не для отслеживания»), UserDefaults — причина CA92.1. Ответы в App Store Connect → App Privacy должны совпадать с этим списком.
 - **Шифрование:** `ITSAppUsesNonExemptEncryption = false` — только стандартный HTTPS.
 - **SDK:** сборка в Actions идёт на Xcode 26 (требование Apple с 28.04.2026).
 
 Ссылки для App Store Connect: политика — https://efirelle.ru/privacy, поддержка — https://efirelle.ru/support, почта поддержки — support@efirelle.ru.
 
 Перед публикацией в App Store (не для внутреннего TestFlight) нужен настоящий бэкенд: приложение на тестовых данных Apple отклонит по правилу 2.1. Жалобы из чата должны доходить до модераторов и рассматриваться в течение 24 часов.
+
+## Ссылки, первый запуск, звук, сбои
+
+- **Поделиться и Universal Links.** Ссылки `https://efirelle.ru/live/<канал>`, `…/live/<канал>?recording=<id>` и `…/clip/<id>` открывают приложение (`Core/Links/DeepLink`, `App/DeepLinkView`). Файл для Apple — на сайте: `src/app/.well-known/apple-app-site-association` в efirelle-web, App ID `LX28D9L98A.com.efirelle.app`. Разрешение Associated Domains — в `Efirelle.entitlements`.
+- **Первый запуск** (`Features/Onboarding`): категории → кого отслеживать (`GET /api/onboarding/channels`) → уведомления. Выбор гостя сохраняется и применяется после входа (`PendingFollows`).
+- **Плеер** (`Features/Watch/Playback`): качество «Авто» (`AutoQualityPolicy`) и «Только звук» — звук продолжается при блокировке, на экране блокировки есть пауза.
+- **Сбои и аналитика** (`Core/Telemetry`): MetricKit присылает отчёты о сбоях и зависаниях при следующем запуске, они уходят на `POST /api/app/diagnostics`; события пути — на `POST /api/app/events`. Смотреть — в админке сайта. В отладочных сборках ничего не отправляется.
+- **iPad**: сетки карточек адаптивные (`AdaptiveLayout`), ленты и формы ограничены по ширине, экран канала — с чатом справа.
 
 ## Архитектура
 

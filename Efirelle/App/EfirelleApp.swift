@@ -17,11 +17,11 @@ struct EfirelleApp: App {
                 .overlay {
                     if showsLaunch {
                         LaunchAnimationView {
-                            withAnimation(.smooth(duration: 0.6)) { showsLaunch = false }
+                            withAnimation(.smooth(duration: 0.75)) { showsLaunch = false }
                             // Первый запуск — когда заставка растворится, знакомим с приложением.
                             if OnboardingStore.isNeeded() {
                                 Task {
-                                    try? await Task.sleep(for: .milliseconds(450))
+                                    try? await Task.sleep(for: .milliseconds(550))
                                     showsOnboarding = true
                                 }
                             }

@@ -33,20 +33,20 @@ struct LaunchAnimationView: View {
             return
         }
         // Короткая пауза: первый кадр совпадает с системным экраном запуска.
-        try? await Task.sleep(for: .milliseconds(80))
-        withAnimation(.spring(duration: 0.6, bounce: 0)) { tall = 1 }
-        try? await Task.sleep(for: .milliseconds(140))
-        withAnimation(.spring(duration: 0.6, bounce: 0)) { short = 1 }
-        try? await Task.sleep(for: .milliseconds(380))
-        withAnimation(.spring(duration: 0.5, bounce: 0.2)) { dot = 1 }
+        try? await Task.sleep(for: .milliseconds(120))
+        withAnimation(.spring(duration: 0.8, bounce: 0)) { tall = 1 }
+        try? await Task.sleep(for: .milliseconds(200))
+        withAnimation(.spring(duration: 0.8, bounce: 0)) { short = 1 }
+        try? await Task.sleep(for: .milliseconds(520))
+        withAnimation(.spring(duration: 0.6, bounce: 0.2)) { dot = 1 }
         // Волна от точки: появляется сразу и за секунду расходится и тает.
         haloOpacity = 0.5
         try? await Task.sleep(for: .milliseconds(20))
-        withAnimation(.easeOut(duration: 1.1)) {
+        withAnimation(.easeOut(duration: 1.4)) {
             haloScale = 3.4
             haloOpacity = 0
         }
-        try? await Task.sleep(for: .milliseconds(600))
+        try? await Task.sleep(for: .milliseconds(850))
         onFinish()
     }
 }

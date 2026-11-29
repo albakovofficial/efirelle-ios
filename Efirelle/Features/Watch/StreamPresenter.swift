@@ -215,7 +215,7 @@ private struct StreamScreen: View {
 
 /// Геометрия слоя эфира на каждом кадре — и за пальцем, и в анимации: из рамки карточки на весь экран (`appearance`)
 /// и с полного экрана в мини-плеер (`collapse`). Видео уменьшается и едет к мини-плееру, а автор и чат под ним
-/// сворачиваются быстрее — к трети пути видно только видео; тень под эфиром гаснет к середине.
+/// сворачиваются быстрее — к трети пути видно только видео; лёгкая тень под эфиром гаснет вместе с ним.
 private struct OverlayFrame<Content: View>: View, Animatable {
     var appearance: CGFloat
     var collapse: CGFloat
@@ -257,7 +257,9 @@ private struct OverlayFrame<Content: View>: View, Animatable {
         let top = lerp(fullTop, videoTop, roll)
         let height = lerp(fullHeight, videoHeight, roll)
         let corner = lerp(fullCorner, Radius.l / miniScale, roll)
-        let backdrop = Double(a * max(0, 1 - c * 2) * 0.9)
+        // Лёгкая тень, а не чёрный экран: при разворачивании из мини-плеера она росла до 90% раньше,
+        // чем карточка успевала вырасти, и экран на миг становился почти чёрным.
+        let backdrop = Double(a * (1 - c) * (1 - c) * 0.35)
 
         ZStack(alignment: .topLeading) {
             // Затемнение под эфиром: вкладки уходят в тень, пока эфир вырастает, и выходят из неё, пока сворачивается.

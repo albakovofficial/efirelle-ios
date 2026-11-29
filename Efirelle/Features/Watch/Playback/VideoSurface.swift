@@ -43,21 +43,19 @@ struct VideoSurface: View {
     }
 }
 
-/// Слой AVPlayerLayer без системных кнопок — управление своё.
+/// Место для окна видео эфира: если это место сейчас на экране (`isActive`), окно видео переезжает сюда.
 private struct PlayerLayerView: UIViewRepresentable {
     let playback: StreamPlayback
     let isActive: Bool
 
-    func makeUIView(context: Context) -> VideoLayerView {
-        let view = VideoLayerView(revealsWhenReady: true)
-        view.playerLayer.player = playback.player
-        if isActive { playback.attach(view.playerLayer) }
-        return view
+    func makeUIView(context: Context) -> UIView {
+        let host = UIView()
+        host.clipsToBounds = true
+        if isActive { playback.show(in: host) }
+        return host
     }
 
-    func updateUIView(_ view: VideoLayerView, context: Context) {
-        // Плеер мог смениться: экран эфира забрал плеер превью из ленты.
-        if view.playerLayer.player !== playback.player { view.playerLayer.player = playback.player }
-        if isActive { playback.attach(view.playerLayer) }
+    func updateUIView(_ host: UIView, context: Context) {
+        if isActive { playback.show(in: host) }
     }
 }

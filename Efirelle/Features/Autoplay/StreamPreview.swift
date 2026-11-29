@@ -1,4 +1,3 @@
-import AVFoundation
 import SwiftUI
 import UIKit
 
@@ -22,8 +21,8 @@ struct StreamPreview: View {
                 }
             }
             .overlay {
-                if isPlaying, let autoplay, let player = autoplay.player {
-                    PreviewVideoLayer(player: player)
+                if isPlaying, let autoplay, let view = autoplay.videoView {
+                    PreviewVideoLayer(view: view)
                         .opacity(autoplay.isReady ? 1 : 0)
                         .transition(.opacity)
                 }
@@ -57,19 +56,25 @@ struct StreamPreview: View {
     }
 }
 
-/// Слой видео превью: заполняет карточку, без системных кнопок.
+/// Место для окна видео превью в карточке (окно одно на превью — при обновлении ленты не пересоздаётся).
 private struct PreviewVideoLayer: UIViewRepresentable {
-    let player: AVPlayer
+    let view: VideoLayerView
 
-    func makeUIView(context: Context) -> VideoLayerView {
-        // Пока в слое нет кадра, видна обложка карточки, а не чёрный прямоугольник.
-        let view = VideoLayerView(revealsWhenReady: true)
-        view.playerLayer.videoGravity = .resizeAspectFill
-        view.playerLayer.player = player
-        return view
+    func makeUIView(context: Context) -> UIView {
+        let host = UIView()
+        host.clipsToBounds = true
+        place(in: host)
+        return host
     }
 
-    func updateUIView(_ view: VideoLayerView, context: Context) {
-        if view.playerLayer.player !== player { view.playerLayer.player = player }
+    func updateUIView(_ host: UIView, context: Context) {
+        place(in: host)
+    }
+
+    private func place(in host: UIView) {
+        guard view.superview !== host else { return }
+        view.frame = host.bounds
+        view.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+        host.addSubview(view)
     }
 }

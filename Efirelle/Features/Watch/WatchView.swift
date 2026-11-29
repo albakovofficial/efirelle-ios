@@ -19,8 +19,6 @@ struct WatchView: View {
     @State private var isFullscreen = false
     /// Чат лёжа: сбоку, поверх видео или выключен (двойное касание).
     @State private var landscapeChat: LandscapeChat = .off
-    /// Автор и чат под видео. Пока экран поворачивается, их нет — крутится только видео на чёрном.
-    @State private var detailsVisible = true
 
     private let sideChatWidth: CGFloat = 380
 
@@ -147,19 +145,22 @@ struct WatchView: View {
                 }
                 // Чёрный фон уходит под вырез экрана, видео — сразу под ним.
                 .background(Color.black.ignoresSafeArea())
+                // Автор и чат плавно растворяются и появляются вместе с поворотом экрана — без чёрного экрана.
                 if !fullscreenLayout {
                     VStack(spacing: 0) {
                         StreamInfoBar(model: model, watch: watch, stream: stream) { showsProfile = true }
                         Divider()
                         ChatView(model: model.chat, isEmbedded: true)
                     }
-                    .opacity(detailsVisible ? 1 : 0)
+                    .transition(.opacity)
                 }
             }
             .animation(.spring(duration: 0.42, bounce: 0.1), value: landscapeChat)
+            .animation(Self.fullscreenAnimation, value: fullscreenLayout)
         }
         .ignoresSafeArea(.container, edges: fullscreenLayout ? .all : [])
-        .background(fullscreenLayout || !detailsVisible ? Color.black : Palette.surface)
+        .background(fullscreenLayout ? Color.black : Palette.surface)
+        .animation(Self.fullscreenAnimation, value: fullscreenLayout)
     }
 
     private func player(_ stream: LiveStream, cornerRadius: CGFloat) -> some View {
@@ -189,10 +190,8 @@ struct WatchView: View {
     }
 
     /// Кнопка поворота или iPhone повернули: экран поворачивается, то же видео растягивается вместе с ним.
-    /// Автор и чат прячутся сразу — во время поворота крутится только видео на чёрном.
     private func enterFullscreen() {
         guard !isFullscreen else { return }
-        detailsVisible = false
         if isWide {
             withAnimation(Self.fullscreenAnimation) { isFullscreen = true }
         } else {
@@ -201,7 +200,7 @@ struct WatchView: View {
         }
     }
 
-    /// Обратно вертикально: сначала поворот (только видео), потом плавно появляются автор и чат.
+    /// Обратно вертикально: видео сжимается на место, автор и чат появляются вместе с поворотом.
     private func exitFullscreen() {
         guard isFullscreen else { return }
         if isWide {
@@ -209,11 +208,6 @@ struct WatchView: View {
         } else {
             OrientationLock.reset()
             isFullscreen = false
-        }
-        Task {
-            try? await Task.sleep(for: .milliseconds(380))
-            guard !isFullscreen else { return }
-            withAnimation(.easeOut(duration: 0.25)) { detailsVisible = true }
         }
     }
 

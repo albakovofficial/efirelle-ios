@@ -48,7 +48,7 @@ final class StreamPresenter {
         // Эфир играл в ленте — забираем тот же плеер и его текущий кадр до первого кадра анимации:
         // видео продолжается с той же секунды, без старой обложки между ними.
         if let stream, let handoff = PreviewHandoff.shared.take(streamID: stream.id) {
-            playback.adopt(handoff.player, url: handoff.url, poster: handoff.frame)
+            playback.adopt(handoff.player, url: handoff.url, view: handoff.view, poster: handoff.frame)
         }
         preview = stream
         self.stream = stream
@@ -205,7 +205,8 @@ private struct OverlayLayout {
         scale = grownScale * dragScale
         x = lerp(source.minX, 0, p) + width * grownScale * (1 - dragScale) / 2
         y = lerp(source.minY - safeTop * startScale, 0, p) + drag
-        visibleTop = lerp(safeTop, 0, p)
+        // Чёрная полоса под вырезом экрана над видео: обрезается, как только экран потянули вниз.
+        visibleTop = max(lerp(safeTop, 0, p), min(drag, safeTop))
         visibleHeight = lerp(source.height / startScale, size.height, p)
         corner = lerp(Radius.m / startScale, 0, p) + (drag > 0 ? 28 : 0)
         let fade = 1 - min(drag, 600) / 600

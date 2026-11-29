@@ -43,7 +43,9 @@ final class StreamPlayback {
     private var url: URL?
     @ObservationIgnored private var fallbackURL: URL?
     @ObservationIgnored private var pictureInPicture: AVPictureInPictureController?
-    @ObservationIgnored private weak var pictureInPictureLayer: AVPlayerLayer?
+    /// Окно видео этого эфира — одно на все экраны (экран эфира, полный экран, мини-плеер, профиль):
+    /// оно переезжает туда, где эфир сейчас виден, поэтому картинка не пропадает и не ждёт нового кадра.
+    @ObservationIgnored private var videoView = VideoLayerView(revealsWhenReady: true)
     @ObservationIgnored private lazy var pictureInPictureDelegate = PictureInPictureDelegate { [weak self] active in
         self?.isPictureInPictureActive = active
     }
@@ -61,9 +63,14 @@ final class StreamPlayback {
     @ObservationIgnored private var unfreezeTask: Task<Void, Never>?
 
     /// Плеер превью из ленты: эфир продолжается с той же секунды, только со звуком.
-    func adopt(_ player: AVPlayer, url: URL, poster: UIImage? = nil) {
+    func adopt(_ player: AVPlayer, url: URL, view: VideoLayerView?, poster: UIImage? = nil) {
         guard !isConfigured else { return }
         self.poster = poster
+        // Окно видео карточки переезжает на экран эфира целиком — без ожидания нового кадра.
+        if let view {
+            view.playerLayer.videoGravity = .resizeAspect
+            videoView = view
+        }
         self.player.pause()
         self.player = player
         self.url = url
@@ -110,9 +117,8 @@ final class StreamPlayback {
         if enabled {
             // Без слоя видео система не останавливает звук при сворачивании, а картинка в картинке не нужна.
             if isPictureInPictureActive { pictureInPicture?.stopPictureInPicture() }
-            pictureInPictureLayer?.player = nil
+            videoView.playerLayer.player = nil
             pictureInPicture = nil
-            pictureInPictureLayer = nil
             nowPlaying.show(title: title, artist: artist, playback: self)
             Analytics.track(.audioOnly)
         } else {
@@ -289,16 +295,20 @@ final class StreamPlayback {
         }
     }
 
-    /// Видимый слой видео (на экране канала или в полном экране) — к нему привязывается картинка в картинке.
-    func attach(_ layer: AVPlayerLayer) {
+    /// Показать видео в этом месте экрана: окно видео переезжает сюда из прежнего места.
+    func show(in host: UIView) {
         guard !isAudioOnly else { return }
-        layer.player = player
-        guard isPictureInPictureSupported, layer !== pictureInPictureLayer, !isPictureInPictureActive else { return }
-        let controller = AVPictureInPictureController(playerLayer: layer)
+        if videoView.playerLayer.player !== player { videoView.playerLayer.player = player }
+        if videoView.superview !== host {
+            videoView.frame = host.bounds
+            videoView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
+            host.addSubview(videoView)
+        }
+        guard isPictureInPictureSupported, pictureInPicture == nil else { return }
+        let controller = AVPictureInPictureController(playerLayer: videoView.playerLayer)
         controller?.canStartPictureInPictureAutomaticallyFromInline = true
         controller?.delegate = pictureInPictureDelegate
         pictureInPicture = controller
-        pictureInPictureLayer = layer
     }
 
     /// Ушли с экрана канала: без картинки в картинке звук не должен продолжаться.

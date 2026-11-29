@@ -180,37 +180,86 @@ struct RecordingsListView: View {
     let recordings: [Recording]
     /// Адрес канала — для ссылки «Поделиться» на запись.
     var channel: String?
+    /// Автор канала: у записей кнопка «Удалить».
+    var canDelete = false
     @State private var opened: Recording?
+    @State private var deleted: Set<String> = []
+    @State private var confirming: Recording?
+    @State private var deleteError: String?
+    @Environment(\.streamRepository) private var repository
+
+    private var visible: [Recording] { recordings.filter { !deleted.contains($0.id) } }
 
     var body: some View {
         VStack(alignment: .leading, spacing: Spacing.s) {
             SectionHeader(title: "Записи эфиров", subtitle: "Хранятся 3 дня после эфира")
-            ForEach(recordings) { recording in
-                Button { opened = recording } label: {
-                    HStack(spacing: Spacing.s) {
-                        Image(systemName: "play.fill")
-                            .foregroundStyle(.white)
-                            .frame(width: 40, height: 40)
-                            .background(Palette.inkSurface, in: .rect(cornerRadius: Radius.s))
-                        VStack(alignment: .leading, spacing: 2) {
-                            Text(recording.title).font(.brandCallout).foregroundStyle(Palette.ink).lineLimit(1)
-                            Text(subtitle(recording)).font(.brandCaption).foregroundStyle(Palette.muted)
-                            if recording.progressSeconds > 0 {
-                                WatchedBar(progress: recording.progress).padding(.top, 4)
+            ForEach(visible) { recording in
+                HStack(spacing: Spacing.xs) {
+                    Button { opened = recording } label: {
+                        HStack(spacing: Spacing.s) {
+                            Image(systemName: "play.fill")
+                                .foregroundStyle(.white)
+                                .frame(width: 40, height: 40)
+                                .background(Palette.inkSurface, in: .rect(cornerRadius: Radius.s))
+                            VStack(alignment: .leading, spacing: 2) {
+                                Text(recording.title).font(.brandCallout).foregroundStyle(Palette.ink).lineLimit(1)
+                                Text(subtitle(recording)).font(.brandCaption).foregroundStyle(Palette.muted)
+                                if recording.progressSeconds > 0 {
+                                    WatchedBar(progress: recording.progress).padding(.top, 4)
+                                }
                             }
+                            Spacer(minLength: 0)
                         }
-                        Spacer(minLength: 0)
+                        .contentShape(.rect)
+                        .accessibilityElement(children: .combine)
+                        .accessibilityHint(recording.progressSeconds > 0 ? "Продолжить с места остановки" : "Смотреть запись")
                     }
-                    .padding(Spacing.s)
-                    .background(Palette.surface, in: .rect(cornerRadius: Radius.m))
-                    .accessibilityElement(children: .combine)
-                    .accessibilityHint(recording.progressSeconds > 0 ? "Продолжить с места остановки" : "Смотреть запись")
+                    .buttonStyle(.plain)
+                    if canDelete {
+                        Button { confirming = recording } label: {
+                            Image(systemName: "trash")
+                                .font(.system(size: 15, weight: .semibold))
+                                .foregroundStyle(Palette.live)
+                                .frame(width: TapTarget.minimum, height: TapTarget.minimum)
+                                .contentShape(.rect)
+                        }
+                        .buttonStyle(.plain)
+                        .accessibilityLabel("Удалить запись «\(recording.title)»")
+                    }
                 }
-                .buttonStyle(.plain)
+                .padding(Spacing.s)
+                .background(Palette.surface, in: .rect(cornerRadius: Radius.m))
+                .transition(.opacity.combined(with: .move(edge: .trailing)))
             }
         }
+        .animation(.smooth, value: deleted)
         .fullScreenCover(item: $opened) { recording in
             RecordingPlayerView(recording: recording, channel: channel)
+        }
+        .confirmationDialog(
+            "Удалить запись «\(confirming?.title ?? "")»?",
+            isPresented: Binding(get: { confirming != nil }, set: { if !$0 { confirming = nil } }),
+            titleVisibility: .visible,
+            presenting: confirming
+        ) { recording in
+            Button("Удалить", role: .destructive) { Task { await delete(recording) } }
+            Button("Отмена", role: .cancel) {}
+        } message: { _ in
+            Text("Зрители больше не смогут её посмотреть")
+        }
+        .alert("Запись не удалилась", isPresented: Binding(get: { deleteError != nil }, set: { if !$0 { deleteError = nil } })) {
+            Button("OK", role: .cancel) {}
+        } message: {
+            Text(deleteError ?? "")
+        }
+    }
+
+    private func delete(_ recording: Recording) async {
+        do {
+            try await repository.deleteRecording(id: recording.id)
+            deleted.insert(recording.id)
+        } catch {
+            deleteError = error.localizedDescription
         }
     }
 

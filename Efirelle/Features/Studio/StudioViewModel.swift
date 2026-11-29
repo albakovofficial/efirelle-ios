@@ -31,6 +31,8 @@ final class StudioViewModel {
     var scheduleCategory = "talk"
     var scheduleDate = Date.now.addingTimeInterval(3_600)
     var emoteCode = ""
+    /// «Сохранять эфиры».
+    var saveRecordings = false
 
     var canStartPrediction: Bool {
         state.value?.stream != nil && !question.isBlank && outcomes.allSatisfy { !$0.isBlank }
@@ -47,6 +49,7 @@ final class StudioViewModel {
             settings = studio.settings
             tagsText = studio.settings.tags.joined(separator: ", ")
             about = studio.about
+            saveRecordings = studio.saveRecordings ?? false
             avatarURL = studio.channel.avatarURL
             if scheduleTitle.isEmpty { scheduleCategory = studio.settings.categoryId }
         }
@@ -63,6 +66,14 @@ final class StudioViewModel {
         await run(success: "Сохранено", repository: repository) {
             try await repository.updateStudio(settings)
         }
+    }
+
+    func setSaveRecordings(_ save: Bool, using repository: any StreamRepository) async {
+        saveRecordings = save
+        let saved = await run(success: save ? "Эфиры сохраняются" : "Эфиры больше не сохраняются", repository: repository) {
+            try await repository.setSaveRecordings(save)
+        }
+        if !saved { saveRecordings = !save }
     }
 
     func rotateKey(using repository: any StreamRepository) async {

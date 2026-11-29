@@ -229,6 +229,14 @@ struct APIStreamRepository: StreamRepository {
         let _: ChannelStatus = try await client.send("PATCH", "/api/studio", body: settings)
     }
 
+    func setSaveRecordings(_ save: Bool) async throws {
+        try await client.perform("PUT", "/api/studio/recordings", body: ["save": save])
+    }
+
+    func deleteRecording(id: String) async throws {
+        try await client.perform("DELETE", "/api/recordings/\(id)")
+    }
+
     func rotateStreamKey() async throws -> String {
         let result: KeyResult = try await client.send("POST", "/api/studio/stream-key", body: [String: String]())
         return result.streamKey

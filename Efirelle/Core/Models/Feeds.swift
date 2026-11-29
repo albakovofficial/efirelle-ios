@@ -90,6 +90,8 @@ struct Studio: Hashable, Sendable, Decodable {
     let emotes: [Emote]
     let schedule: [ScheduledStream]
     var moderation: ModerationSettings
+    /// «Сохранять эфиры»: после эфира остаётся запись, зрители пересматривают и перематывают её.
+    var saveRecordings: Bool?
 }
 
 /// Оформление канала: описание, ссылки, баннер.

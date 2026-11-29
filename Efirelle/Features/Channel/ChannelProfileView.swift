@@ -138,7 +138,7 @@ struct ChannelProfileView: View {
                 }
             }
             if !watch.recordings.isEmpty {
-                RecordingsListView(recordings: Array(watch.recordings.prefix(3)), channel: watch.channel.id)
+                RecordingsListView(recordings: Array(watch.recordings.prefix(3)), channel: watch.channel.id, canDelete: watch.isOwner)
             }
             if watch.stream == nil, watch.schedule.isEmpty, watch.clips.isEmpty, watch.recordings.isEmpty {
                 ProfileEmpty(
@@ -173,7 +173,7 @@ struct ChannelProfileView: View {
         if watch.recordings.isEmpty {
             ProfileEmpty(systemImage: "film.stack", title: "Записей пока нет", message: "Записи эфиров хранятся 3 дня")
         } else {
-            RecordingsListView(recordings: watch.recordings, channel: watch.channel.id)
+            RecordingsListView(recordings: watch.recordings, channel: watch.channel.id, canDelete: watch.isOwner)
         }
     }
 }

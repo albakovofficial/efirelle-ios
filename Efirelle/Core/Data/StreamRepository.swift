@@ -78,6 +78,10 @@ protocol StreamRepository: Sendable {
 
     func studio() async throws -> Studio
     func updateStudio(_ settings: Studio.Settings) async throws
+    /// «Сохранять эфиры» в студии; включили во время эфира — сохранится и он.
+    func setSaveRecordings(_ save: Bool) async throws
+    /// Автор удаляет запись своего эфира — зрители её больше не видят.
+    func deleteRecording(id: String) async throws
     func rotateStreamKey() async throws -> String
     /// Автор нажал «Завершить» в приложении: эфир кончается сразу, а не встаёт на паузу, как при обрыве.
     func endStream() async throws

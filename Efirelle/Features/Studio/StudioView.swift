@@ -106,6 +106,18 @@ struct StudioView: View {
                     .disabled(model.isBusy || model.settings.title.isBlank)
             }
 
+            Section {
+                Toggle("Сохранять эфиры", isOn: Binding(
+                    get: { model.saveRecordings },
+                    set: { save in Task { await model.setSaveRecordings(save, using: repository) } }
+                ))
+                .tint(Palette.accent)
+            } footer: {
+                Text(model.saveRecordings
+                    ? "После эфира останется запись: зрители смогут пересмотреть и перемотать её. Записи хранятся 3 дня, удалить можно в профиле канала"
+                    : "Эфир закончится — записи не будет. Включите до или во время эфира, чтобы он сохранился")
+            }
+
             appearanceSection(studio)
 
             predictionSection(studio.prediction, isLive: studio.stream != nil)

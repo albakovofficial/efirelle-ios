@@ -19,8 +19,8 @@ final class WatchViewModel {
     private(set) var isFollowing = false
     private(set) var followers = 0
     private(set) var isUpdatingFollow = false
-    /// Канал уже пришёл с сервера. До этого (открыли из карточки) неизвестно, отслеживаете ли вы его и ваш ли он —
-    /// кнопка не показывает «Отслеживать» наугад.
+    /// Канал уже пришёл с сервера (или вы сами нажали «Отслеживать»). До этого кнопка берёт ответ
+    /// из списка отслеживаемых (`Session.followStatus`).
     private(set) var isFollowKnown = false
 
     /// `preview` — эфир из карточки: экран сразу показывает видео, остальное (чат, описание, записи) догружается.
@@ -92,11 +92,13 @@ final class WatchViewModel {
         }
     }
 
-    /// Сразу меняет кнопку; при ошибке сервера возвращает как было.
-    func toggleFollow(using repository: any StreamRepository) async {
+    /// Сразу меняет кнопку; при ошибке сервера возвращает как было. `current` — что кнопка показывала
+    /// (до ответа сервера она берёт это из списка отслеживаемых).
+    func toggleFollow(from current: Bool? = nil, using repository: any StreamRepository) async {
         guard !isUpdatingFollow else { return }
-        let target = !isFollowing
+        let target = !(current ?? isFollowing)
         isFollowing = target
+        isFollowKnown = true
         isUpdatingFollow = true
         defer { isUpdatingFollow = false }
         do {

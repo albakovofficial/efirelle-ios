@@ -35,8 +35,13 @@ struct EfirelleApp: App {
                 .environment(appDelegate.push)
                 .tint(Palette.accent)
                 .task { await session.restore(using: repository) }
+                .onReceive(NotificationCenter.default.publisher(for: .followingChanged)) { _ in
+                    Task { await session.loadFollowed(using: repository) }
+                }
                 // После входа привязываем iPhone к аккаунту, если уведомления уже разрешены.
                 .task(id: session.viewer?.id) {
+                    // Список отслеживаемых — чтобы «Отслеживать» на эфире сразу была верной.
+                    await session.loadFollowed(using: repository)
                     guard session.viewer != nil else { return }
                     await appDelegate.push.activate(using: repository)
                     // Каналы, отмеченные в первом запуске до входа.

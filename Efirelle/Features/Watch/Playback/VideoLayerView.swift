@@ -2,8 +2,8 @@ import AVFoundation
 import UIKit
 
 /// Слой видео без системных кнопок. С `revealsWhenReady` появляется, только когда в нём уже есть кадр:
-/// новый слой у играющего плеера (например, обновили ленту) первые мгновения чёрный — до этого под ним
-/// остаётся кадр-обложка, без чёрной вспышки.
+/// новый слой у играющего плеера (обновили ленту, открыли эфир, свернули в мини-плеер) первые мгновения
+/// чёрный — до этого под ним остаётся кадр-обложка, без чёрной вспышки.
 final class VideoLayerView: UIView {
     override static var layerClass: AnyClass { AVPlayerLayer.self }
     var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer } // swiftlint:disable:this force_cast

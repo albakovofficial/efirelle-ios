@@ -84,9 +84,15 @@ struct PlayerView: View {
 
     var body: some View {
         ZStack {
-            Color.black
-            // Картинка в картинке привязывается к видимому видео: свёрнутый экран уступает мини-плееру.
-            VideoSurface(playback: playback, tone: stream.tone, hasVideo: stream.playbackURL != nil && !playback.isAudioOnly, isActive: !isCovered)
+            // Касания — только по самому видео: кнопки поверх него нажимаются сразу.
+            // Лёжа двойное касание переключает чат, одно — показывает или прячет кнопки.
+            ZStack {
+                Color.black
+                // Картинка в картинке привязывается к видимому видео: свёрнутый экран уступает мини-плееру.
+                VideoSurface(playback: playback, stream: stream, isActive: !isCovered)
+            }
+            .contentShape(.rect)
+            .gesture(isFullscreen ? landscapeTaps : AnyGesture(TapGesture().onEnded { toggleControls() }))
             if isPaused {
                 PausedOverlay()
             } else if playback.isAudioOnly {
@@ -119,12 +125,6 @@ struct PlayerView: View {
             }
         }
         .clipShape(.rect(cornerRadius: isFullscreen ? 0 : cornerRadius))
-        .contentShape(.rect)
-        // Двойное касание лёжа — следующий режим чата; одно — кнопки.
-        .gesture(
-            TapGesture(count: 2).onEnded { if isFullscreen { nextLandscapeChat() } else { toggleControls() } }
-                .exclusively(before: TapGesture().onEnded { toggleControls() })
-        )
         .simultaneousGesture(swipeDown)
         .animation(.spring(duration: 0.42, bounce: 0.1), value: landscapeChat)
         .animation(.spring(duration: 0.35, bounce: 0.1), value: hint)
@@ -170,6 +170,14 @@ struct PlayerView: View {
             ClipPlayerView(clip: clip)
         }
         .signInSheet(isPresented: $showsSignIn)
+    }
+
+    private var landscapeTaps: AnyGesture<Void> {
+        AnyGesture(
+            TapGesture(count: 2).onEnded { nextLandscapeChat() }
+                .exclusively(before: TapGesture().onEnded { toggleControls() })
+                .map { _ in }
+        )
     }
 
     private func toggleControls() {

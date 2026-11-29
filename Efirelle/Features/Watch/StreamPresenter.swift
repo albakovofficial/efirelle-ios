@@ -231,7 +231,7 @@ struct FloatingMiniPlayer: View {
         let playback = presenter.playback
         ZStack {
             Color.black
-            VideoSurface(playback: playback, tone: stream.tone, hasVideo: stream.playbackURL != nil && !playback.isAudioOnly)
+            VideoSurface(playback: playback, stream: stream)
             if presenter.isPaused {
                 PausedOverlay(compact: true)
             } else if playback.isAudioOnly {

@@ -39,7 +39,7 @@ struct MiniPlayerView: View {
     private var card: some View {
         ZStack {
             Color.black
-            VideoSurface(playback: playback, tone: stream.tone, hasVideo: stream.playbackURL != nil && !playback.isAudioOnly, isActive: true)
+            VideoSurface(playback: playback, stream: stream)
             if isPaused {
                 PausedOverlay(compact: true)
             } else if playback.isAudioOnly {

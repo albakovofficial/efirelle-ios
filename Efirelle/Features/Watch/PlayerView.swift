@@ -25,15 +25,11 @@ struct PlayerView: View {
     /// Поворот: экран эфира сам перестраивается в горизонталь (как на Twitch), без отдельного окна.
     /// Не задан (iPad) — полный экран открывается поверх.
     var onFullscreen: (() -> Void)?
-    /// Смахнули видео вниз — эфир уходит в картинку в картинке, экран закрывается.
-    var onSwipeDown: (() -> Void)?
-    /// Эфир поверх вкладок: весь экран идёт за пальцем вниз (`onDrag`), отпустили — `onDragEnd(сдвиг, по инерции)`.
+    /// Смахивание вниз: весь экран эфира идёт за пальцем (`onDrag`), отпустили — `onDragEnd(сдвиг, по инерции)`.
     var onDrag: ((CGFloat) -> Void)?
     var onDragEnd: ((CGFloat, CGFloat) -> Void)?
 
     @State private var showsFullscreen = false
-    /// Насколько видео утянули вниз пальцем.
-    @State private var dragDown: CGFloat = 0
     @State private var controlsShown = true
     /// Меняется при каждом касании — перезапускает таймер скрытия кнопок.
     @State private var activity = 0
@@ -58,7 +54,6 @@ struct PlayerView: View {
         cornerRadius: CGFloat = 0,
         onCollapse: (() -> Void)? = nil,
         onFullscreen: (() -> Void)? = nil,
-        onSwipeDown: (() -> Void)? = nil,
         onDrag: ((CGFloat) -> Void)? = nil,
         onDragEnd: ((CGFloat, CGFloat) -> Void)? = nil
     ) {
@@ -71,7 +66,6 @@ struct PlayerView: View {
         self.cornerRadius = cornerRadius
         self.onCollapse = onCollapse
         self.onFullscreen = onFullscreen
-        self.onSwipeDown = onSwipeDown
         self.onDrag = onDrag
         self.onDragEnd = onDragEnd
         _startedAt = State(initialValue: Date.now.addingTimeInterval(-Double(stream.duration.components.seconds)))
@@ -92,16 +86,13 @@ struct PlayerView: View {
             }
         }
         .aspectRatio(16 / 9, contentMode: .fit)
-        .clipShape(.rect(cornerRadius: dragDown > 0 ? Radius.l : cornerRadius))
+        .clipShape(.rect(cornerRadius: cornerRadius))
         .contentShape(.rect)
         .onTapGesture {
             withAnimation(.easeOut(duration: 0.2)) { controlsShown.toggle() }
             activity += 1
         }
-        // Видео идёт за пальцем вниз и чуть уменьшается — как на Twitch.
-        .scaleEffect(1 - min(dragDown, 240) / 1200, anchor: .top)
-        .offset(y: dragDown)
-        .simultaneousGesture(swipeDown, including: onSwipeDown == nil && onDrag == nil ? .none : .all)
+        .simultaneousGesture(swipeDown, including: onDrag == nil ? .none : .all)
         .task(id: activity) {
             try? await Task.sleep(for: .seconds(3))
             guard playback.isPlaying, !isPaused, !Task.isCancelled else { return }
@@ -158,23 +149,10 @@ struct PlayerView: View {
         DragGesture(minimumDistance: 16)
             .onChanged { value in
                 guard abs(value.translation.height) > abs(value.translation.width) else { return }
-                let down = max(0, value.translation.height)
-                if let onDrag {
-                    onDrag(down)
-                } else {
-                    dragDown = down
-                }
+                onDrag?(max(0, value.translation.height))
             }
             .onEnded { value in
-                if let onDragEnd {
-                    onDragEnd(value.translation.height, value.predictedEndTranslation.height)
-                    return
-                }
-                let far = value.translation.height > 110 || value.predictedEndTranslation.height > 260
-                if far, abs(value.translation.height) > abs(value.translation.width) {
-                    onSwipeDown?()
-                }
-                withAnimation(.snappy) { dragDown = 0 }
+                onDragEnd?(value.translation.height, value.predictedEndTranslation.height)
             }
     }
 

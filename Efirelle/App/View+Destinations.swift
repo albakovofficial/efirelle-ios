@@ -1,13 +1,10 @@
 import SwiftUI
 
 extension View {
-    /// Переходы по `NavigationLink(value:)`: канал → экран канала, категория → её эфиры.
+    /// Переходы по `NavigationLink(value:)`: категория → её эфиры. Каналы открываются поверх вкладок (`ChannelLink`).
     /// Подключается в каждом `NavigationStack`.
     func appDestinations() -> some View {
-        navigationDestination(for: Channel.self) { channel in
-            WatchView(channel: channel)
-        }
-        .navigationDestination(for: StreamCategory.self) { category in
+        navigationDestination(for: StreamCategory.self) { category in
             CategoryView(category: category)
         }
     }

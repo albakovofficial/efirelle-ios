@@ -7,30 +7,13 @@ struct DeepLinkView: View {
 
     var body: some View {
         switch link {
-        case .channel(let slug):
-            ChannelLinkView(slug: slug, onClose: onClose)
+        case .channel:
+            // Каналы открываются поверх вкладок (RootView), сюда не попадают.
+            EmptyView()
         case .clip(let id):
             ClipLinkView(id: id, onClose: onClose)
         case .recording(let channel, let id):
             RecordingLinkView(channel: channel, id: id, onClose: onClose)
-        }
-    }
-}
-
-/// Канал по адресу: имя и обложка подтянутся с сервера.
-private struct ChannelLinkView: View {
-    let slug: String
-    let onClose: () -> Void
-
-    var body: some View {
-        NavigationStack {
-            WatchView(channel: .placeholder(slug))
-                .appDestinations()
-                .toolbar {
-                    ToolbarItem(placement: .cancellationAction) {
-                        Button("Закрыть", action: onClose)
-                    }
-                }
         }
     }
 }
@@ -75,6 +58,7 @@ private struct RecordingLinkView: View {
     let onClose: () -> Void
 
     @Environment(\.streamRepository) private var repository
+    @Environment(PushNotifications.self) private var push
     @State private var state: LoadState<Recording?> = .idle
 
     var body: some View {
@@ -82,7 +66,8 @@ private struct RecordingLinkView: View {
         case .loaded(let recording?):
             RecordingPlayerView(recording: recording, channel: channel)
         case .loaded(.none):
-            ChannelLinkView(slug: channel, onClose: onClose)
+            // Записи уже нет — открываем канал поверх вкладок (это окно закроется само).
+            Color.clear.task { push.open(channel: channel) }
         default:
             NavigationStack {
                 LoadStateView(state: state, retry: load, skeleton: .watch) { _ in EmptyView() }

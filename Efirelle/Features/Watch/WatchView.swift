@@ -6,22 +6,20 @@ import SwiftUI
 struct WatchView: View {
     @Environment(\.streamRepository) private var repository
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
-    @Environment(\.dismiss) private var dismiss
-    @Environment(PushNotifications.self) private var push
     @State private var model: WatchViewModel
     /// Один плеер на эфир, мини-плеер в профиле и полный экран.
     @State private var playback: StreamPlayback
     /// Эфир поверх вкладок (как на Twitch): «свернуть» и смахивание вниз — в мини-плеер над нижней панелью.
-    private let presenter: StreamPresenter?
+    private let presenter: StreamPresenter
     @State private var showsProfile = false
     /// iPhone лёжа: тот же экран эфира перестраивается во весь экран, как на Twitch.
     @State private var isFullscreen = false
 
     private let sideChatWidth: CGFloat = 380
 
-    init(channel: Channel, playback: StreamPlayback? = nil, presenter: StreamPresenter? = nil) {
+    init(channel: Channel, playback: StreamPlayback, presenter: StreamPresenter) {
         _model = State(initialValue: WatchViewModel(channel: channel))
-        _playback = State(initialValue: playback ?? StreamPlayback())
+        _playback = State(initialValue: playback)
         self.presenter = presenter
     }
 
@@ -38,8 +36,8 @@ struct WatchView: View {
         .navigationBarTitleDisplayMode(.inline)
         .toolbar(isImmersive ? .hidden : .visible, for: .navigationBar)
         .toolbar {
-            // Канал не в эфире, открыт поверх вкладок — закрыть стрелкой вниз.
-            if let presenter, model.stream == nil {
+            // Канал не в эфире — закрыть стрелкой вниз.
+            if model.stream == nil {
                 ToolbarItem(placement: .topBarLeading) {
                     Button { presenter.close() } label: {
                         Image(systemName: "chevron.down").font(.system(size: 16, weight: .semibold))
@@ -50,8 +48,8 @@ struct WatchView: View {
         }
         .statusBarHidden(isImmersive)
         // Мини-плееру нужны эфир и пауза автора.
-        .onChange(of: model.stream?.id, initial: true) { presenter?.stream = model.stream }
-        .onChange(of: model.isPaused, initial: true) { _, paused in presenter?.isPaused = paused }
+        .onChange(of: model.stream?.id, initial: true) { presenter.stream = model.stream }
+        .onChange(of: model.isPaused, initial: true) { _, paused in presenter.isPaused = paused }
         .navigationDestination(isPresented: $showsProfile) {
             if let watch = model.state.value {
                 ChannelProfileView(model: model, watch: watch, playback: playback) { showsProfile = false }
@@ -63,15 +61,13 @@ struct WatchView: View {
         }
         .task { await model.load(from: repository) }
         .task { await model.listen(to: repository) }
-        // Снизу чат с полем ввода — нижняя панель ему мешает.
-        .hidesTabBar(presenter == nil)
     }
 
     /// iPhone и идёт эфир: видео до самого верха, без панели навигации и строки состояния — как на Twitch.
     private var isImmersive: Bool {
         // Лёжа на больших iPhone ширина «regular» — полный экран всё равно без панелей.
         // Свёрнут в мини-плеер — строка состояния снова нужна вкладкам.
-        (horizontalSizeClass != .regular || isFullscreen) && model.stream != nil && presenter?.isMini != true
+        (horizontalSizeClass != .regular || isFullscreen) && model.stream != nil && !presenter.isMini
     }
 
     @ViewBuilder
@@ -119,24 +115,21 @@ struct WatchView: View {
         // На iPad свернуть, повернуть и смахнуть нечего — экран и так широкий.
         let isPhoneLayout = horizontalSizeClass != .regular
         let presenter = presenter
-        let collapse: (() -> Void)? = isPhoneLayout ? { if let presenter { presenter.minimize() } else { dismiss() } } : nil
+        let collapse: (() -> Void)? = isPhoneLayout ? { presenter.minimize() } : nil
         let fullscreen: (() -> Void)? = isPhoneLayout ? { enterFullscreen() } : nil
-        // Поверх вкладок экран идёт за пальцем и сворачивается в мини-плеер; иначе — картинка в картинке.
-        let swipe: (() -> Void)? = isPhoneLayout && presenter == nil ? { swipedDown(stream) } : nil
-        let drag: ((CGFloat) -> Void)? = isPhoneLayout && presenter != nil ? { presenter?.drag = $0 } : nil
-        let dragEnd: ((CGFloat, CGFloat) -> Void)? = isPhoneLayout && presenter != nil
-            ? { presenter?.endDrag(translation: $0, predicted: $1) } : nil
+        // Смахнули вниз: экран идёт за пальцем и сворачивается в мини-плеер.
+        let drag: ((CGFloat) -> Void)? = isPhoneLayout ? { presenter.drag = $0 } : nil
+        let dragEnd: ((CGFloat, CGFloat) -> Void)? = isPhoneLayout ? { presenter.endDrag(translation: $0, predicted: $1) } : nil
         return PlayerView(
             stream: stream,
             viewers: model.viewers,
             isPaused: model.isPaused,
             chat: model.chat,
             playback: playback,
-            keepsPlaying: showsProfile || isFullscreen || presenter?.isMini == true,
+            keepsPlaying: showsProfile || isFullscreen || presenter.isMini,
             cornerRadius: cornerRadius,
             onCollapse: collapse,
             onFullscreen: fullscreen,
-            onSwipeDown: swipe,
             onDrag: drag,
             onDragEnd: dragEnd
         )
@@ -156,31 +149,11 @@ struct WatchView: View {
         transaction.disablesAnimations = true
         withTransaction(transaction) { isFullscreen = false }
     }
-
-    /// Смахнули эфир вниз: он продолжается в картинке в картинке, экран закрывается.
-    /// «Вернуть в приложение» в окошке снова открывает этот канал. Окошко невозможно (только звук) — просто назад.
-    private func swipedDown(_ stream: LiveStream) {
-        let channel = stream.channel.id
-        let push = push
-        let detached = playback.detachToPictureInPicture(streamID: stream.id) { push.open(channel: channel) }
-        guard detached else {
-            dismiss()
-            return
-        }
-        // Закрываем экран, когда окошко уже появилось: иначе система не успеет забрать видео.
-        Task {
-            for _ in 0..<20 where !playback.isPictureInPictureActive {
-                try? await Task.sleep(for: .milliseconds(100))
-            }
-            dismiss()
-        }
-    }
-
 }
 
 #Preview {
     NavigationStack {
-        WatchView(channel: MockData.Channels.timur)
+        WatchView(channel: MockData.Channels.timur, playback: StreamPlayback(), presenter: StreamPresenter())
     }
     .environment(Session())
     .environment(PushNotifications())

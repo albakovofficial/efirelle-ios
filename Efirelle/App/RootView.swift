@@ -8,7 +8,6 @@ struct RootView: View {
     @Environment(\.streamRepository) private var repository
     @State private var tab: AppTab = .home
     @State private var launcher = BroadcastLauncher()
-    @State private var tabBar = TabBarVisibility()
     /// Эфир поверх вкладок и мини-плеер, как на Twitch.
     @State private var streams = StreamPresenter()
     /// Свой эфир из OBS или с другого устройства — кнопка эфира показывает «в эфире» и время.
@@ -32,13 +31,9 @@ struct RootView: View {
                     FloatingMiniPlayer(presenter: streams, stream: stream)
                         .transition(.move(edge: .bottom).combined(with: .scale(scale: 0.92, anchor: .bottom)).combined(with: .opacity))
                 }
-                if !tabBar.isHidden {
-                    AppTabBar(selection: $tab, broadcast: launcher.session, ownLive: ownLive, onGoLive: goLive)
-                        .transition(.move(edge: .bottom).combined(with: .opacity))
-                }
+                AppTabBar(selection: $tab, broadcast: launcher.session, ownLive: ownLive, onGoLive: goLive)
             }
         }
-        .animation(.snappy, value: tabBar.isHidden)
         .overlay {
             if let channel = streams.channel {
                 StreamOverlay(presenter: streams, channel: channel)
@@ -49,7 +44,6 @@ struct RootView: View {
         }
         .environment(streams)
         .environment(launcher)
-        .environment(tabBar)
         .fullScreenCover(isPresented: $launcher.isPresented) {
             if let ingest = launcher.ingest {
                 BroadcastView(session: launcher.session, ingest: ingest)

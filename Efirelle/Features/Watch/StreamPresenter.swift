@@ -96,7 +96,6 @@ final class StreamPresenter {
 }
 
 /// Ссылка на канал: открывает эфир поверх вкладок, вырастая из этой карточки.
-/// Без `StreamPresenter` в окружении (превью) — обычный переход.
 struct ChannelLink<Label: View>: View {
     let channel: Channel
     @ViewBuilder let label: () -> Label
@@ -105,17 +104,13 @@ struct ChannelLink<Label: View>: View {
     @State private var frame: CGRect = .zero
 
     var body: some View {
-        if let presenter {
-            Button {
-                presenter.open(channel, from: frame)
-            } label: {
-                label()
-            }
-            .buttonStyle(.plain)
-            .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
-        } else {
-            NavigationLink(value: channel, label: label)
+        Button {
+            presenter?.open(channel, from: frame)
+        } label: {
+            label()
         }
+        .buttonStyle(.plain)
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
     }
 }
 

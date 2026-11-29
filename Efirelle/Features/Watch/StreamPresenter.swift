@@ -25,6 +25,9 @@ final class StreamPresenter {
     private(set) var collapse: CGFloat = 0
     /// Сколько пройти пальцем от полного экрана до мини-плеера (знает слой эфира по размеру экрана).
     @ObservationIgnored var collapseTravel: CGFloat = 520
+    /// Где видео на экране эфира (координаты `screenSpace`): в карточке и мини-плеере слой показывает ровно его.
+    var videoFrame: CGRect?
+    static let screenSpace = "streamScreen"
     /// Эфир канала (для мини-плеера): сразу из карточки, потом — свежий с экрана эфира.
     var stream: LiveStream?
     /// Эфир из карточки, с которой открыли: экран эфира показывает видео сразу, без заглушки.
@@ -164,11 +167,14 @@ struct StreamOverlay: View {
             let insets = proxy.safeAreaInsets
             let size = CGSize(width: proxy.size.width + insets.leading + insets.trailing, height: proxy.size.height + insets.top + insets.bottom)
             let mini = miniPlayerFrame(width: size.width, height: size.height, dockTop: presenter.dockTop)
+            // Настоящее место видео на экране эфира; пока экран не разложен — под строкой состояния окна.
+            let video = presenter.videoFrame ?? CGRect(x: 0, y: windowSafeTop, width: size.width, height: size.width * 9 / 16)
             OverlayFrame(
                 appearance: presenter.appearance,
                 collapse: presenter.collapse,
                 size: size,
-                safeTop: insets.top,
+                videoTop: video.minY,
+                videoHeight: video.height,
                 source: presenter.source,
                 mini: mini
             ) {
@@ -179,10 +185,16 @@ struct StreamOverlay: View {
                 content.opacity(presenter.mode == .mini ? 0 : 1)
             }
             .allowsHitTesting(presenter.mode == .expanded)
-            .onAppear { presenter.collapseTravel = mini.minY - insets.top }
-            .onChange(of: mini.minY - insets.top) { _, travel in presenter.collapseTravel = travel }
+            .onAppear { presenter.collapseTravel = mini.minY - video.minY }
+            .onChange(of: mini.minY - video.minY) { _, travel in presenter.collapseTravel = travel }
         }
         .onAppear { presenter.animateIn() }
+    }
+
+    /// Высота строки состояния у окна (отступ слоя внутри вкладок бывает больше).
+    private var windowSafeTop: CGFloat {
+        let scene = UIApplication.shared.connectedScenes.first { $0.activationState == .foregroundActive } as? UIWindowScene
+        return scene?.keyWindow?.safeAreaInsets.top ?? 0
     }
 }
 
@@ -197,6 +209,7 @@ private struct StreamScreen: View {
             WatchView(channel: channel, preview: presenter.preview, playback: presenter.playback, presenter: presenter)
                 .appDestinations()
         }
+        .coordinateSpace(.named(StreamPresenter.screenSpace))
     }
 }
 
@@ -207,7 +220,9 @@ private struct OverlayFrame<Content: View>: View, Animatable {
     var appearance: CGFloat
     var collapse: CGFloat
     let size: CGSize
-    let safeTop: CGFloat
+    /// Где видео на экране эфира: сверху до него строка состояния, снизу — автор и чат.
+    let videoTop: CGFloat
+    let videoHeight: CGFloat
     let source: CGRect?
     let mini: CGRect
     @ViewBuilder let content: () -> Content
@@ -233,14 +248,14 @@ private struct OverlayFrame<Content: View>: View, Animatable {
         // Полный экран (или его рост из карточки)…
         let fullScale = lerp(fromScale, 1, a)
         let fullX = lerp(from.minX, 0, a)
-        let fullY = lerp(from.minY - safeTop * fromScale, 0, a)
-        let fullTop = lerp(safeTop, 0, a)
+        let fullY = lerp(from.minY - videoTop * fromScale, 0, a)
+        let fullTop = lerp(videoTop, 0, a)
         let fullHeight = lerp(from.height / fromScale, size.height, a)
         let fullCorner = lerp(Radius.m / fromScale, 0, a)
-        // …и путь к мини-плееру: от строки состояния до видео остаётся только само видео.
+        // …и путь к мини-плееру: от всего экрана остаётся только само видео.
         let scale = lerp(fullScale, miniScale, c)
-        let top = lerp(fullTop, safeTop, roll)
-        let height = lerp(fullHeight, mini.height / miniScale, roll)
+        let top = lerp(fullTop, videoTop, roll)
+        let height = lerp(fullHeight, videoHeight, roll)
         let corner = lerp(fullCorner, Radius.l / miniScale, roll)
         let backdrop = Double(a * max(0, 1 - c * 2) * 0.9)
 
@@ -253,7 +268,7 @@ private struct OverlayFrame<Content: View>: View, Animatable {
             content()
                 .clipShape(RevealShape(top: top, height: height, corner: corner))
                 .scaleEffect(scale, anchor: .topLeading)
-                .offset(x: lerp(fullX, mini.minX, c), y: lerp(fullY, mini.minY - safeTop * miniScale, c))
+                .offset(x: lerp(fullX, mini.minX, c), y: lerp(fullY, mini.minY - videoTop * miniScale, c))
                 .ignoresSafeArea(.container)
         }
     }

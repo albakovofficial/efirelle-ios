@@ -8,10 +8,10 @@ struct LogoView: View {
     var body: some View {
         HStack(alignment: .lastTextBaseline, spacing: 0) {
             Text("Efire")
-            // Полоски толщиной со штрих букв: высокая чуть выше «E», низкая — по середину.
+            // Полоски толщиной со штрих букв, расстояния — как между буквами (с поправкой на сжатый трекинг).
             LevelBar(height: size * 0.84, width: size * 0.16, color: BrandMark.blue)
-                .padding(.leading, size * 0.06)
-                .padding(.trailing, size * 0.035)
+                .padding(.leading, size * 0.11)
+                .padding(.trailing, size * 0.05)
             LevelBar(height: size * 0.54, width: size * 0.16, color: BrandMark.turquoise)
                 .overlay(alignment: .top) {
                     Circle()
@@ -19,8 +19,8 @@ struct LogoView: View {
                         .frame(width: size * 0.16, height: size * 0.16)
                         .offset(y: -size * 0.23)
                 }
-                .padding(.leading, size * 0.035)
-                .padding(.trailing, size * 0.07)
+                .padding(.leading, size * 0.05)
+                .padding(.trailing, size * 0.12)
             Text("e")
         }
         .font(.system(size: size, weight: .heavy))

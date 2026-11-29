@@ -179,7 +179,8 @@ private struct OverlayLayout {
         visibleTop = lerp(safeTop, 0, p)
         visibleHeight = lerp(source.height / startScale, size.height, p)
         corner = lerp(Radius.m / startScale, 0, p) + (drag > 0 ? 28 : 0)
-        backdrop = presenter.mode == .mini ? 0 : Double(p) * (1 - min(drag, 600) / 600) * 0.9
+        let fade = 1 - min(drag, 600) / 600
+        backdrop = presenter.mode == .mini ? 0 : Double(p * fade * 0.9)
     }
 }
 
@@ -217,7 +218,7 @@ struct FloatingMiniPlayer: View {
         .contentShape(.rect)
         .onTapGesture { presenter.expand() }
         .offset(x: drag.width * 0.3, y: drag.height)
-        .opacity(1 - min(max(drag.height, 0), 160) / 260)
+        .opacity(Double(1 - min(max(drag.height, 0), 160) / 260))
         .gesture(
             DragGesture(minimumDistance: 12)
                 .onChanged { drag = $0.translation }

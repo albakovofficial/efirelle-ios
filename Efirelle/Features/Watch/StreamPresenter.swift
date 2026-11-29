@@ -166,9 +166,9 @@ struct StreamOverlay: View {
                 .scaleEffect(layout.scale, anchor: .topLeading)
                 .offset(x: layout.x, y: layout.y)
                 .ignoresSafeArea(.container)
-                // Сворачиваясь, экран сжимается прямо в мини-плеер и только в конце уступает ему место;
+                // Сворачиваясь, экран сжимается прямо в мини-плеер и уступает ему место, когда тот уже под ним;
                 // разворачиваясь — сразу виден.
-                .animation(.easeOut(duration: 0.14).delay(presenter.mode == .mini ? 0.3 : 0)) { content in
+                .animation(.easeOut(duration: 0.1).delay(presenter.mode == .mini ? 0.42 : 0)) { content in
                     content.opacity(presenter.mode == .mini ? 0 : 1)
                 }
                 .allowsHitTesting(presenter.mode == .expanded)

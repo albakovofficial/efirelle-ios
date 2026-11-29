@@ -72,7 +72,11 @@ final class StreamPlayback {
         self.poster = poster
         // Окно видео карточки переезжает на экран эфира целиком — без ожидания нового кадра.
         if let view {
+            // Без анимации: иначе слой сам плавно «приближает» кадр из обрезки карточки во весь кадр.
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
             view.playerLayer.videoGravity = .resizeAspect
+            CATransaction.commit()
             videoView = view
         }
         self.player.pause()
@@ -306,9 +310,13 @@ final class StreamPlayback {
         guard !isAudioOnly else { return }
         if videoView.playerLayer.player !== player { videoView.playerLayer.player = player }
         if videoView.superview !== host {
+            // Переезд без анимаций слоя — видео сразу на новом месте и в новом размере.
+            CATransaction.begin()
+            CATransaction.setDisableActions(true)
             videoView.frame = host.bounds
             videoView.autoresizingMask = [.flexibleWidth, .flexibleHeight]
             host.addSubview(videoView)
+            CATransaction.commit()
         }
         guard isPictureInPictureSupported, pictureInPicture == nil else { return }
         let controller = AVPictureInPictureController(playerLayer: videoView.playerLayer)

@@ -27,11 +27,12 @@ struct RootView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: Spacing.xs) {
                 // Свёрнутый эфир — над нижней панелью; ленты прокручиваются над ним.
-                // Появляется, когда экран эфира уже сжался на его место; исчезает сразу — эфир растёт из него.
+                // Появляется сразу целиком, когда экран эфира уже сжался на его место, — и только потом тот исчезает
+                // сверху: без полупрозрачного мгновения, когда оба просвечивают. Исчезает сразу — эфир растёт из него.
                 if streams.isMini, let stream = streams.stream {
                     FloatingMiniPlayer(presenter: streams, stream: stream)
                         .transition(.asymmetric(
-                            insertion: .opacity.animation(.easeOut(duration: 0.14).delay(0.28)),
+                            insertion: .opacity.animation(.linear(duration: 0.01).delay(0.38)),
                             removal: .opacity.animation(.easeIn(duration: 0.08))
                         ))
                 }

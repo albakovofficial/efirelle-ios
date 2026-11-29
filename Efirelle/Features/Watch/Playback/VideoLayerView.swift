@@ -26,13 +26,23 @@ final class VideoLayerView: UIView {
         fatalError("init(coder:) не используется")
     }
 
+    private var pendingHide: Task<Void, Never>?
+
+    /// Кадр появился — плавно показываем. Пропал — прячем, только если не вернулся через мгновение:
+    /// при переезде окна видео (карточка → эфир → мини-плеер) слой на долю секунды «не готов»,
+    /// и прятать его тогда — значит мигнуть обложкой.
     private func show(_ ready: Bool) {
-        let target: CGFloat = ready ? 1 : 0
-        guard alpha != target else { return }
+        pendingHide?.cancel()
+        pendingHide = nil
         if ready {
-            UIView.animate(withDuration: 0.2) { self.alpha = target }
-        } else {
-            alpha = target
+            guard alpha != 1 else { return }
+            UIView.animate(withDuration: 0.2) { self.alpha = 1 }
+        } else if alpha != 0 {
+            pendingHide = Task { @MainActor [weak self] in
+                try? await Task.sleep(for: .milliseconds(400))
+                guard let self, !Task.isCancelled, !self.playerLayer.isReadyForDisplay else { return }
+                self.alpha = 0
+            }
         }
     }
 }

@@ -149,7 +149,8 @@ struct WatchView: View {
                             .transition(.move(edge: .trailing))
                     }
                 }
-                .background(Color.black)
+                // Только под видео: фон-цвет (`.background(Color.black)`) сам уходит под строку состояния — была чёрная полоса.
+                .background { Color.black }
                 // Автор и чат плавно растворяются и появляются вместе с поворотом экрана — без чёрного экрана.
                 if !fullscreenLayout {
                     VStack(spacing: 0) {

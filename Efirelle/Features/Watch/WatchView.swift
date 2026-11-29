@@ -97,7 +97,12 @@ struct WatchView: View {
     }
 
     private func player(_ stream: LiveStream, cornerRadius: CGFloat) -> some View {
-        PlayerView(
+        // На iPad свернуть, повернуть и смахнуть нечего — экран и так широкий.
+        let isPhoneLayout = horizontalSizeClass != .regular
+        let collapse: (() -> Void)? = isPhoneLayout ? { dismiss() } : nil
+        let fullscreen: (() -> Void)? = isPhoneLayout ? { enterFullscreen() } : nil
+        let swipe: (() -> Void)? = isPhoneLayout ? { swipedDown(stream) } : nil
+        return PlayerView(
             stream: stream,
             viewers: model.viewers,
             isPaused: model.isPaused,
@@ -105,10 +110,25 @@ struct WatchView: View {
             playback: playback,
             keepsPlaying: showsProfile || isFullscreen,
             cornerRadius: cornerRadius,
-            onCollapse: horizontalSizeClass == .regular ? nil : { dismiss() },
-            onFullscreen: horizontalSizeClass == .regular ? nil : enterFullscreen,
-            onSwipeDown: horizontalSizeClass == .regular ? nil : { swipedDown(stream) }
+            onCollapse: collapse,
+            onFullscreen: fullscreen,
+            onSwipeDown: swipe
         )
+    }
+
+    /// Кнопка поворота или iPhone повернули: экран сразу поворачивается, без окна, выезжающего снизу.
+    private func enterFullscreen() {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { isFullscreen = true }
+        OrientationLock.landscape()
+    }
+
+    private func exitFullscreen() {
+        OrientationLock.reset()
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { isFullscreen = false }
     }
 
     /// Смахнули эфир вниз: он продолжается в картинке в картинке, экран закрывается.
@@ -130,20 +150,6 @@ struct WatchView: View {
         }
     }
 
-    /// Кнопка поворота или iPhone повернули: экран сразу поворачивается, без окна, выезжающего снизу.
-    private func enterFullscreen() {
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) { isFullscreen = true }
-        OrientationLock.landscape()
-    }
-
-    private func exitFullscreen() {
-        OrientationLock.reset()
-        var transaction = Transaction()
-        transaction.disablesAnimations = true
-        withTransaction(transaction) { isFullscreen = false }
-    }
 }
 
 #Preview {

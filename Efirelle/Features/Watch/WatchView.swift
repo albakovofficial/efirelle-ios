@@ -182,7 +182,7 @@ struct WatchView: View {
         let presenter = presenter
         let collapse: (() -> Void)? = isPhoneLayout ? { presenter.minimize() } : nil
         // Смахнули вниз: экран идёт за пальцем и сворачивается в мини-плеер.
-        let drag: ((CGFloat) -> Void)? = isPhoneLayout ? { presenter.drag = $0 } : nil
+        let drag: ((CGFloat) -> Void)? = isPhoneLayout ? { presenter.drag(by: $0) } : nil
         let dragEnd: ((CGFloat, CGFloat) -> Void)? = isPhoneLayout ? { presenter.endDrag(translation: $0, predicted: $1) } : nil
         return PlayerView(
             stream: stream,

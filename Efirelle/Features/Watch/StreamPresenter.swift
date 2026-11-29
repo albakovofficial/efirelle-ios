@@ -19,9 +19,12 @@ final class StreamPresenter {
     /// Рамка карточки, из которой эфир вырастает (координаты экрана); nil — выезжает снизу.
     private(set) var source: CGRect?
     /// 0 — эфир ещё в карточке, 1 — на весь экран.
-    var appearance: CGFloat = 0
-    /// Насколько экран эфира утянули вниз пальцем.
-    var drag: CGFloat = 0
+    private(set) var appearance: CGFloat = 0
+    /// Насколько эфир свёрнут: 0 — на весь экран, 1 — в мини-плеере. Пальцем меняется плавно —
+    /// видео уменьшается за пальцем, автор и чат сворачиваются под ним.
+    private(set) var collapse: CGFloat = 0
+    /// Сколько пройти пальцем от полного экрана до мини-плеера (знает слой эфира по размеру экрана).
+    @ObservationIgnored var collapseTravel: CGFloat = 520
     /// Эфир канала (для мини-плеера): сразу из карточки, потом — свежий с экрана эфира.
     var stream: LiveStream?
     /// Эфир из карточки, с которой открыли: экран эфира показывает видео сразу, без заглушки.
@@ -53,7 +56,7 @@ final class StreamPresenter {
         self.stream = stream
         isPaused = stream?.paused ?? false
         mode = .expanded
-        drag = 0
+        collapse = 0
         appearance = 0
         self.source = source.flatMap { $0.width > 1 ? $0 : nil }
         session = UUID()
@@ -75,14 +78,14 @@ final class StreamPresenter {
         rememberFrame()
         withAnimation(Self.spring) {
             mode = .mini
-            drag = 0
+            collapse = 1
         }
     }
 
     func expand() {
         withAnimation(Self.spring) {
             mode = .expanded
-            drag = 0
+            collapse = 0
             appearance = 1
         }
     }
@@ -94,7 +97,6 @@ final class StreamPresenter {
         withAnimation(.snappy(duration: 0.3)) {
             channel = nil
             stream = nil
-            drag = 0
         }
     }
 
@@ -104,12 +106,18 @@ final class StreamPresenter {
         LiveFrames.shared.store(frame, for: id)
     }
 
-    /// Палец отпустили: далеко или быстро вниз — в мини-плеер, иначе обратно.
+    /// Экран тянут вниз пальцем: сворачивается ровно настолько, насколько прошёл палец.
+    func drag(by translation: CGFloat) {
+        collapse = min(max(translation / max(collapseTravel, 1), 0), 1)
+    }
+
+    /// Палец отпустили: прошли четверть пути или смахнули быстро — в мини-плеер, иначе обратно.
     func endDrag(translation: CGFloat, predicted: CGFloat) {
-        if translation > 120 || predicted > 320 {
+        let travel = max(collapseTravel, 1)
+        if translation / travel > 0.25 || predicted / travel > 0.6 {
             minimize()
         } else {
-            withAnimation(Self.spring) { drag = 0 }
+            withAnimation(Self.spring) { collapse = 0 }
         }
     }
 }
@@ -145,7 +153,7 @@ private final class FrameBox {
     var rect: CGRect = .zero
 }
 
-/// Слой эфира поверх вкладок: экран эфира на весь экран (или вырастает из карточки, или уезжает вниз).
+/// Слой эфира поверх вкладок: экран эфира на весь экран, вырастает из карточки, сворачивается в мини-плеер.
 struct StreamOverlay: View {
     let presenter: StreamPresenter
     let channel: Channel
@@ -155,29 +163,24 @@ struct StreamOverlay: View {
             // Весь экран — в тех же координатах, что и рамка карточки.
             let insets = proxy.safeAreaInsets
             let size = CGSize(width: proxy.size.width + insets.leading + insets.trailing, height: proxy.size.height + insets.top + insets.bottom)
-            let layout = OverlayLayout(presenter: presenter, size: size, safeTop: insets.top)
-            ZStack(alignment: .topLeading) {
-                // Затемнение под эфиром: вкладки уходят в тень, пока эфир вырастает.
-                Color.black
-                    .opacity(layout.backdrop)
-                    .ignoresSafeArea()
-                    .allowsHitTesting(false)
-                    // Сворачиваясь, тень гаснет сразу, а не вместе с пружиной экрана: иначе на миг почти чёрный экран.
-                    .animation(.easeOut(duration: 0.12), value: presenter.mode)
+            let mini = miniPlayerFrame(width: size.width, height: size.height, dockTop: presenter.dockTop)
+            OverlayFrame(
+                appearance: presenter.appearance,
+                collapse: presenter.collapse,
+                size: size,
+                safeTop: insets.top,
+                source: presenter.source,
+                mini: mini
+            ) {
                 StreamScreen(presenter: presenter, channel: channel)
-                    .clipShape(RevealShape(top: layout.visibleTop, height: layout.visibleHeight, corner: layout.corner))
-                    // Сворачиваясь, экран сразу обрезается до видео — автор и чат под ним не мелькают, пока он летит вниз.
-                    .animation(presenter.mode == .mini ? .easeOut(duration: 0.18) : StreamPresenter.spring, value: presenter.mode)
-                    .scaleEffect(layout.scale, anchor: .topLeading)
-                .offset(x: layout.x, y: layout.y)
-                .ignoresSafeArea(.container)
-                // Сворачиваясь, экран сжимается прямо в мини-плеер и уступает ему место, когда тот уже под ним;
-                // разворачиваясь — сразу виден.
-                .animation(.easeOut(duration: 0.1).delay(presenter.mode == .mini ? 0.42 : 0)) { content in
-                    content.opacity(presenter.mode == .mini ? 0 : 1)
-                }
-                .allowsHitTesting(presenter.mode == .expanded)
             }
+            // Свернулся до конца — уступает место мини-плееру, когда тот уже под ним; разворачиваясь — сразу виден.
+            .animation(.easeOut(duration: 0.1).delay(presenter.mode == .mini ? 0.42 : 0)) { content in
+                content.opacity(presenter.mode == .mini ? 0 : 1)
+            }
+            .allowsHitTesting(presenter.mode == .expanded)
+            .onAppear { presenter.collapseTravel = mini.minY - insets.top }
+            .onChange(of: mini.minY - insets.top) { _, travel in presenter.collapseTravel = travel }
         }
         .onAppear { presenter.animateIn() }
     }
@@ -197,74 +200,78 @@ private struct StreamScreen: View {
     }
 }
 
-/// Геометрия слоя эфира: из рамки карточки на весь экран, вниз за пальцем, вниз целиком в мини-плеер.
-@MainActor
-private struct OverlayLayout {
-    let scale: CGFloat
-    let x: CGFloat
-    let y: CGFloat
-    let visibleTop: CGFloat
-    let visibleHeight: CGFloat
-    let corner: CGFloat
-    let backdrop: Double
+/// Геометрия слоя эфира на каждом кадре — и за пальцем, и в анимации: из рамки карточки на весь экран (`appearance`)
+/// и с полного экрана в мини-плеер (`collapse`). Видео уменьшается и едет к мини-плееру, а автор и чат под ним
+/// сворачиваются быстрее — к трети пути видно только видео; тень под эфиром гаснет к середине.
+private struct OverlayFrame<Content: View>: View, Animatable {
+    var appearance: CGFloat
+    var collapse: CGFloat
+    let size: CGSize
+    let safeTop: CGFloat
+    let source: CGRect?
+    let mini: CGRect
+    @ViewBuilder let content: () -> Content
 
-    init(presenter: StreamPresenter, size: CGSize, safeTop: CGFloat) {
-        let width = max(size.width, 1)
-        let drag = max(0, presenter.drag)
-        if presenter.mode == .mini {
-            // Свёрнут: видео ровно на месте мини-плеера над нижней панелью.
-            let target = Self.miniFrame(width: width, height: size.height, dockTop: presenter.dockTop)
-            let miniScale = target.width / width
-            scale = miniScale
-            x = target.minX
-            y = target.minY - safeTop * miniScale
-            visibleTop = safeTop
-            visibleHeight = target.height / miniScale
-            corner = Radius.l / miniScale
-            backdrop = 0
-            return
+    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+        get { AnimatablePair(appearance, collapse) }
+        set {
+            appearance = newValue.first
+            collapse = newValue.second
         }
-        let p = presenter.appearance
-        // Откуда растём: карточка, а если её нет — полоса видео внизу экрана.
-        let source = presenter.source ?? CGRect(x: 0, y: size.height, width: width, height: width * 9 / 16)
-        let startScale = source.width / width
-        // Вниз за пальцем экран только сдвигается, не меняя размера: чат и видео внутри не вздрагивают.
-        scale = lerp(startScale, 1, p)
-        x = lerp(source.minX, 0, p)
-        y = lerp(source.minY - safeTop * startScale, 0, p) + drag
-        // Полоса под строкой состояния над видео обрезается, как только экран потянули вниз.
-        visibleTop = max(lerp(safeTop, 0, p), min(drag, safeTop))
-        visibleHeight = lerp(source.height / startScale, size.height, p)
-        // Углы скругляются плавно, вместе с пальцем.
-        corner = lerp(Radius.m / startScale, 0, p) + min(drag, 120) / 120 * 28
-        let fade = 1 - min(drag, 600) / 600
-        backdrop = Double(p * fade * 0.9)
     }
 
-    /// Где мини-плеер: во всю ширину с отступами, над нижней панелью (`FloatingMiniPlayer`).
-    static func miniFrame(width: CGFloat, height: CGFloat, dockTop: CGFloat?) -> CGRect {
-        let miniWidth = width - Spacing.s * 2
-        let miniHeight = miniWidth * 9 / 16
-        let bottom = (dockTop ?? height - 96) - Spacing.xs
-        return CGRect(x: Spacing.s, y: bottom - miniHeight, width: miniWidth, height: miniHeight)
+    var body: some View {
+        let width = max(size.width, 1)
+        let a = appearance
+        let c = min(max(collapse, 0), 1)
+        let roll = min(1, c * 3)
+        // Откуда растём: карточка, а если её нет — полоса видео внизу экрана.
+        let from = source ?? CGRect(x: 0, y: size.height, width: width, height: width * 9 / 16)
+        let fromScale = from.width / width
+        let miniScale = mini.width / width
+        // Полный экран (или его рост из карточки)…
+        let fullScale = lerp(fromScale, 1, a)
+        let fullX = lerp(from.minX, 0, a)
+        let fullY = lerp(from.minY - safeTop * fromScale, 0, a)
+        let fullTop = lerp(safeTop, 0, a)
+        let fullHeight = lerp(from.height / fromScale, size.height, a)
+        let fullCorner = lerp(Radius.m / fromScale, 0, a)
+        // …и путь к мини-плееру: от строки состояния до видео остаётся только само видео.
+        let scale = lerp(fullScale, miniScale, c)
+        let top = lerp(fullTop, safeTop, roll)
+        let height = lerp(fullHeight, mini.height / miniScale, roll)
+        let corner = lerp(fullCorner, Radius.l / miniScale, roll)
+        let backdrop = Double(a * max(0, 1 - c * 2) * 0.9)
+
+        ZStack(alignment: .topLeading) {
+            // Затемнение под эфиром: вкладки уходят в тень, пока эфир вырастает, и выходят из неё, пока сворачивается.
+            Color.black
+                .opacity(backdrop)
+                .ignoresSafeArea()
+                .allowsHitTesting(false)
+            content()
+                .clipShape(RevealShape(top: top, height: height, corner: corner))
+                .scaleEffect(scale, anchor: .topLeading)
+                .offset(x: lerp(fullX, mini.minX, c), y: lerp(fullY, mini.minY - safeTop * miniScale, c))
+                .ignoresSafeArea(.container)
+        }
     }
 }
 
-/// Видимая часть экрана эфира, пока он растёт из карточки или сжимается в мини-плеер: только видео,
-/// без автора и чата под ним. Фигура (а не маска-вью) — дешевле для анимации.
-private struct RevealShape: Shape {
-    var top: CGFloat
-    var height: CGFloat
-    var corner: CGFloat
+/// Где мини-плеер: во всю ширину с отступами, над нижней панелью (`FloatingMiniPlayer`).
+private func miniPlayerFrame(width: CGFloat, height: CGFloat, dockTop: CGFloat?) -> CGRect {
+    let miniWidth = width - Spacing.s * 2
+    let miniHeight = miniWidth * 9 / 16
+    let bottom = (dockTop ?? height - 96) - Spacing.xs
+    return CGRect(x: Spacing.s, y: bottom - miniHeight, width: miniWidth, height: miniHeight)
+}
 
-    var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
-        get { AnimatablePair(top, AnimatablePair(height, corner)) }
-        set {
-            top = newValue.first
-            height = newValue.second.first
-            corner = newValue.second.second
-        }
-    }
+/// Видимая часть экрана эфира: на полном экране — весь, в карточке и мини-плеере — только видео.
+/// Фигура (а не маска-вью) — дешевле на каждом кадре.
+private struct RevealShape: Shape {
+    let top: CGFloat
+    let height: CGFloat
+    let corner: CGFloat
 
     func path(in rect: CGRect) -> Path {
         Path(roundedRect: CGRect(x: rect.minX, y: rect.minY + top, width: rect.width, height: height), cornerRadius: corner, style: .continuous)
@@ -282,6 +289,8 @@ struct FloatingMiniPlayer: View {
     let stream: LiveStream
 
     @State private var drag: CGSize = .zero
+    /// Закрывается: уезжает вниз и растворяется, и только потом эфир закрыт.
+    @State private var isClosing = false
 
     var body: some View {
         let playback = presenter.playback
@@ -305,7 +314,7 @@ struct FloatingMiniPlayer: View {
         .contentShape(.rect)
         .onTapGesture { presenter.expand() }
         .offset(x: drag.width * 0.3, y: drag.height)
-        .opacity(Double(1 - min(max(drag.height, 0), 160) / 260))
+        .opacity(isClosing ? 0 : Double(1 - min(max(drag.height, 0), 160) / 260))
         .gesture(
             // По экрану, а не по мини-плееру, который едет за пальцем, — без дрожания.
             DragGesture(minimumDistance: 12, coordinateSpace: .global)
@@ -315,7 +324,7 @@ struct FloatingMiniPlayer: View {
                         drag = .zero
                         presenter.expand()
                     } else if value.translation.height > 70 || value.predictedEndTranslation.height > 200 {
-                        presenter.close()
+                        dismiss()
                     } else {
                         withAnimation(.snappy) { drag = .zero }
                     }
@@ -332,7 +341,7 @@ struct FloatingMiniPlayer: View {
         return ZStack {
             VStack {
                 HStack {
-                    MiniButton(systemImage: "xmark", label: "Закрыть эфир") { presenter.close() }
+                    MiniButton(systemImage: "xmark", label: "Закрыть эфир") { dismiss() }
                     Spacer()
                     MiniButton(systemImage: "arrow.up.left.and.arrow.down.right", label: "Развернуть эфир") { presenter.expand() }
                 }
@@ -359,6 +368,21 @@ struct FloatingMiniPlayer: View {
                     size: 26
                 ) { playback.togglePlay() }
             }
+        }
+    }
+}
+
+extension FloatingMiniPlayer {
+    /// Крестик или смахивание вниз: мини-плеер плавно уезжает вниз и растворяется, затем эфир закрывается.
+    private func dismiss() {
+        guard !isClosing else { return }
+        withAnimation(.easeIn(duration: 0.2)) {
+            drag = CGSize(width: drag.width, height: max(drag.height, 0) + 120)
+            isClosing = true
+        }
+        Task {
+            try? await Task.sleep(for: .milliseconds(200))
+            presenter.close()
         }
     }
 }

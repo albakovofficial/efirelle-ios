@@ -124,18 +124,25 @@ struct ChannelLink<Label: View>: View {
     @Environment(StreamPresenter.self) private var presenter: StreamPresenter?
     /// Карточка в ленте: её играющее превью сразу переходит экрану эфира.
     @Environment(\.feedAutoplay) private var autoplay
-    @State private var frame: CGRect = .zero
+    /// Рамка карточки нужна только в момент касания: храним её вне состояния вида, чтобы прокрутка ленты
+    /// не перерисовывала каждую карточку на каждом кадре.
+    @State private var frame = FrameBox()
 
     var body: some View {
         Button {
             autoplay?.park()
-            presenter?.open(channel, stream: stream, from: frame)
+            presenter?.open(channel, stream: stream, from: frame.rect)
         } label: {
             label()
         }
         .buttonStyle(.plain)
-        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame = $0 }
+        .onGeometryChange(for: CGRect.self) { $0.frame(in: .global) } action: { frame.rect = $0 }
     }
+}
+
+/// Последняя рамка карточки на экране. Обычный класс, не наблюдаемый: её смена ничего не перерисовывает.
+private final class FrameBox {
+    var rect: CGRect = .zero
 }
 
 /// Слой эфира поверх вкладок: экран эфира на весь экран (или вырастает из карточки, или уезжает вниз).

@@ -143,6 +143,9 @@ final class StreamPlayback {
         lastStalls = 0
         // Звук эфира слышен и при выключенном беззвучном режиме, и в картинке в картинке, и в фоне.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
+        // Смена качества или переподключение: пока новый поток не дал кадр, под видео — текущий кадр,
+        // а не устаревший снимок с момента открытия.
+        if let frame = lastFrame() { poster = frame }
         let item = url.map { AVPlayerItem(url: $0) }
         grabber = FrameGrabber(item: item)
         player.replaceCurrentItem(with: item)

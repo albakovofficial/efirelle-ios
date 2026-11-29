@@ -25,9 +25,6 @@ final class StreamPresenter {
     private(set) var collapse: CGFloat = 0
     /// Сколько пройти пальцем от полного экрана до мини-плеера (знает слой эфира по размеру экрана).
     @ObservationIgnored var collapseTravel: CGFloat = 520
-    /// Где видео на экране эфира (координаты `screenSpace`): в карточке и мини-плеере слой показывает ровно его.
-    var videoFrame: CGRect?
-    static let screenSpace = "streamScreen"
     /// Эфир канала (для мини-плеера): сразу из карточки, потом — свежий с экрана эфира.
     var stream: LiveStream?
     /// Эфир из карточки, с которой открыли: экран эфира показывает видео сразу, без заглушки.
@@ -167,8 +164,9 @@ struct StreamOverlay: View {
             let insets = proxy.safeAreaInsets
             let size = CGSize(width: proxy.size.width + insets.leading + insets.trailing, height: proxy.size.height + insets.top + insets.bottom)
             let mini = miniPlayerFrame(width: size.width, height: size.height, dockTop: presenter.dockTop)
-            // Настоящее место видео на экране эфира; пока экран не разложен — под строкой состояния окна.
-            let video = presenter.videoFrame ?? CGRect(x: 0, y: windowSafeTop, width: size.width, height: size.width * 9 / 16)
+            // Видео на экране эфира — сразу под строкой состояния окна, во всю ширину, 16:9.
+            // Отступ самого слоя сверху не подходит: внутри вкладок он больше строки состояния.
+            let video = CGRect(x: 0, y: windowSafeTop, width: size.width, height: size.width * 9 / 16)
             OverlayFrame(
                 appearance: presenter.appearance,
                 collapse: presenter.collapse,
@@ -209,7 +207,6 @@ private struct StreamScreen: View {
             WatchView(channel: channel, preview: presenter.preview, playback: presenter.playback, presenter: presenter)
                 .appDestinations()
         }
-        .coordinateSpace(.named(StreamPresenter.screenSpace))
     }
 }
 

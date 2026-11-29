@@ -147,10 +147,6 @@ struct WatchView: View {
                 HStack(spacing: 0) {
                     player(stream, cornerRadius: 0)
                         .frame(height: fullscreenLayout ? proxy.size.height : proxy.size.width * 9 / 16)
-                        // Слой эфира сворачивает экран ровно до этого места — в карточке и мини-плеере только видео.
-                        .onGeometryChange(for: CGRect.self) { $0.frame(in: .named(StreamPresenter.screenSpace)) } action: { frame in
-                            if !fullscreenLayout { presenter.videoFrame = frame }
-                        }
                     if fullscreenLayout, landscapeChat == .side {
                         ChatView(model: model.chat, isEmbedded: true)
                             .frame(width: sideChatWidth - 40)

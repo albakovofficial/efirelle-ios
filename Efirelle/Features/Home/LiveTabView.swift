@@ -17,7 +17,7 @@ struct LiveTabView: View {
             }
             LazyVGrid(columns: AdaptiveLayout.cardColumns, spacing: Spacing.l) {
                 ForEach(streams) { stream in
-                    NavigationLink(value: stream.channel) {
+                    ChannelLink(channel: stream.channel) {
                         StreamCardView(stream: stream)
                     }
                     .buttonStyle(.plain)

@@ -24,7 +24,7 @@ struct ScheduleCardView: View {
                 .foregroundStyle(Palette.ink)
                 .lineLimit(2)
             if showsChannel {
-                NavigationLink(value: item.channel) {
+                ChannelLink(channel: item.channel) {
                     HStack(spacing: Spacing.xs) {
                         AvatarView(channel: item.channel, size: .small)
                         Text("\(item.channel.name) · \(item.category)")

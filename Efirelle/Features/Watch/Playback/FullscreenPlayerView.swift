@@ -1,8 +1,8 @@
 import SwiftUI
 import UIKit
 
-/// Полный экран лёжа «Кино»: только видео; касание показывает кнопки, через 3 секунды они прячутся.
-/// Кнопка чата выдвигает чат справа. Поворот iPhone обратно вертикально — выход из полного экрана.
+/// Полный экран лёжа, как на Twitch: касание показывает кнопки (через 3 секунды прячутся), двойное касание
+/// переключает чат: сбоку → поверх видео → выключен. Смахнули вниз или повернули вертикально — выход.
 struct FullscreenPlayerView: View {
     let stream: LiveStream
     let viewers: Int
@@ -13,7 +13,9 @@ struct FullscreenPlayerView: View {
     var onExit: (() -> Void)?
 
     @State private var controlsShown = true
-    @State private var showsChat = false
+    @State private var chatMode: ChatMode = .off
+    /// Подсказка вверху после двойного касания: «Чат сбоку» и т. п.
+    @State private var hint: ChatMode?
     /// Меняется при каждом касании — перезапускает таймер скрытия кнопок.
     @State private var activity = 0
     @Environment(\.dismiss) private var dismiss
@@ -27,11 +29,33 @@ struct FullscreenPlayerView: View {
                 if playback.isAudioOnly {
                     AudioOnlyOverlay(tone: stream.tone) { playback.setAudioOnly(false) }
                 }
+                // Чат поверх видео: справа, полупрозрачный — видео под ним продолжается.
+                if chatMode == .overlay, let chat {
+                    HStack {
+                        Spacer()
+                        ChatView(model: chat, isOverlay: true)
+                            .frame(width: chatWidth)
+                            .padding(.vertical, Spacing.s)
+                            .padding(.trailing, Spacing.s)
+                    }
+                    .transition(.opacity.combined(with: .move(edge: .trailing)))
+                }
                 if controlsShown {
                     controls.transition(.opacity)
                 }
+                if let hint {
+                    VStack {
+                        ChatModeHint(mode: hint)
+                            .padding(.top, Spacing.s)
+                        Spacer()
+                    }
+                    .transition(.move(edge: .top).combined(with: .opacity))
+                    .allowsHitTesting(false)
+                }
             }
             .contentShape(.rect)
+            // Двойное касание — следующий режим чата, как на Twitch; одно — кнопки.
+            .onTapGesture(count: 2) { nextChatMode() }
             .onTapGesture {
                 withAnimation(.easeOut(duration: 0.2)) { controlsShown.toggle() }
                 activity += 1
@@ -44,12 +68,21 @@ struct FullscreenPlayerView: View {
                 }
             )
 
-            if showsChat, let chat {
-                ChatView(model: chat)
+            if chatMode == .side, let chat {
+                ChatView(model: chat, isEmbedded: true)
                     .frame(width: chatWidth)
                     .background(Palette.surface)
                     .transition(.move(edge: .trailing))
             }
+        }
+        .animation(.spring(duration: 0.42, bounce: 0.1), value: chatMode)
+        .animation(.spring(duration: 0.35, bounce: 0.1), value: hint)
+        .sensoryFeedback(.selection, trigger: chatMode)
+        .task(id: hint) {
+            guard hint != nil else { return }
+            try? await Task.sleep(for: .seconds(1.8))
+            guard !Task.isCancelled else { return }
+            hint = nil
         }
         .background(Color.black.ignoresSafeArea())
         .statusBarHidden()
@@ -92,8 +125,11 @@ struct FullscreenPlayerView: View {
                     GlassIcon(systemImage: "gearshape.fill")
                 }
                 if chat != nil {
-                    GlassButton(systemImage: showsChat ? "bubble.left.and.bubble.right.fill" : "bubble.left.and.bubble.right", label: showsChat ? "Скрыть чат" : "Показать чат") {
-                        withAnimation(.snappy) { showsChat.toggle() }
+                    GlassButton(
+                        systemImage: chatMode == .off ? "bubble.left.and.bubble.right" : "bubble.left.and.bubble.right.fill",
+                        label: "Чат: \(chatMode.next.title.lowercased())"
+                    ) {
+                        nextChatMode()
                         activity += 1
                     }
                 }
@@ -104,6 +140,12 @@ struct FullscreenPlayerView: View {
         }
         .foregroundStyle(.white)
         .padding(Spacing.m)
+    }
+
+    private func nextChatMode() {
+        guard chat != nil else { return }
+        chatMode = chatMode.next
+        hint = chatMode
     }
 
     private func exit() {
@@ -156,5 +198,55 @@ private struct GlassIcon: View {
             .foregroundStyle(.white)
             .frame(width: TapTarget.minimum, height: TapTarget.minimum)
             .contentShape(.rect)
+    }
+}
+
+/// Чат в горизонтали: сбоку (видео уже), поверх видео (полупрозрачный) или выключен.
+private enum ChatMode: Equatable {
+    case side, overlay, off
+
+    var next: ChatMode {
+        switch self {
+        case .off: .side
+        case .side: .overlay
+        case .overlay: .off
+        }
+    }
+
+    var title: String {
+        switch self {
+        case .side: "Чат сбоку"
+        case .overlay: "Чат поверх видео"
+        case .off: "Чат выключен"
+        }
+    }
+
+    var symbol: String {
+        switch self {
+        case .side: "sidebar.right"
+        case .overlay: "text.bubble"
+        case .off: "eye.slash"
+        }
+    }
+}
+
+/// Подсказка после двойного касания: какой режим чата включился и что будет дальше.
+private struct ChatModeHint: View {
+    let mode: ChatMode
+
+    var body: some View {
+        HStack(spacing: Spacing.xs) {
+            Image(systemName: mode.symbol)
+            Text(mode.title)
+                .font(.brandCallout)
+            Text("· дважды коснитесь — \(mode.next.title.lowercased())")
+                .font(.brandCaption)
+                .opacity(0.75)
+        }
+        .foregroundStyle(.white)
+        .padding(.horizontal, Spacing.m)
+        .padding(.vertical, Spacing.xs)
+        .background(.black.opacity(0.7), in: .capsule)
+        .accessibilityElement(children: .combine)
     }
 }

@@ -9,6 +9,8 @@ struct RootView: View {
     @State private var tab: AppTab = .home
     @State private var launcher = BroadcastLauncher()
     @State private var tabBar = TabBarVisibility()
+    /// Эфир поверх вкладок и мини-плеер, как на Twitch.
+    @State private var streams = StreamPresenter()
     /// Свой эфир из OBS или с другого устройства — кнопка эфира показывает «в эфире» и время.
     @State private var ownLive = MyLiveStatus.offline
     @Environment(\.scenePhase) private var scenePhase
@@ -24,12 +26,28 @@ struct RootView: View {
             }
         }
         .safeAreaInset(edge: .bottom, spacing: 0) {
-            if !tabBar.isHidden {
-                AppTabBar(selection: $tab, broadcast: launcher.session, ownLive: ownLive, onGoLive: goLive)
-                    .transition(.move(edge: .bottom).combined(with: .opacity))
+            VStack(spacing: Spacing.xs) {
+                // Свёрнутый эфир — над нижней панелью; ленты прокручиваются над ним.
+                if streams.isMini, let stream = streams.stream {
+                    FloatingMiniPlayer(presenter: streams, stream: stream)
+                        .transition(.move(edge: .bottom).combined(with: .scale(scale: 0.92, anchor: .bottom)).combined(with: .opacity))
+                }
+                if !tabBar.isHidden {
+                    AppTabBar(selection: $tab, broadcast: launcher.session, ownLive: ownLive, onGoLive: goLive)
+                        .transition(.move(edge: .bottom).combined(with: .opacity))
+                }
             }
         }
         .animation(.snappy, value: tabBar.isHidden)
+        .overlay {
+            if let channel = streams.channel {
+                StreamOverlay(presenter: streams, channel: channel)
+                    .id(channel.id)
+                    // Появляется, вырастая из карточки (сам слой); закрывается — уезжает вниз.
+                    .transition(.asymmetric(insertion: .identity, removal: .move(edge: .bottom).combined(with: .opacity)))
+            }
+        }
+        .environment(streams)
         .environment(launcher)
         .environment(tabBar)
         .fullScreenCover(isPresented: $launcher.isPresented) {
@@ -43,8 +61,22 @@ struct RootView: View {
         } message: {
             Text(launcher.error ?? "")
         }
-        .sheet(item: $push.pendingLink) { link in
+        .sheet(item: Binding(
+            get: {
+                // Каналы открываются поверх вкладок (ниже), а не отдельным окном.
+                guard let link = push.pendingLink else { return nil }
+                if case .channel = link { return nil }
+                return link
+            },
+            set: { push.pendingLink = $0 }
+        )) { link in
             DeepLinkView(link: link) { push.pendingLink = nil }
+        }
+        // Канал по ссылке, уведомлению или из картинки в картинке — тоже поверх вкладок, как из ленты.
+        .onChange(of: push.pendingLink, initial: true) { _, link in
+            guard case .channel(let slug) = link else { return }
+            push.pendingLink = nil
+            streams.open(.placeholder(slug))
         }
         .onOpenURL { push.open(url: $0) }
         // Раз в 10 секунд, пока приложение открыто: не начался ли свой эфир (например, из OBS).

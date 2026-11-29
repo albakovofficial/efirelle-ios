@@ -16,6 +16,13 @@ struct HomeView: View {
     @AppStorage(AutoplayMode.storageKey) private var autoplayMode: AutoplayMode = .default
     @Environment(\.accessibilityReduceMotion) private var reduceMotion
     @Environment(\.scenePhase) private var scenePhase
+    /// Эфир поверх вкладок: пока он открыт (или в мини-плеере), превью в ленте не играют.
+    @Environment(StreamPresenter.self) private var streams: StreamPresenter?
+
+    /// Лента видна: приложение открыто и эфир не открыт поверх.
+    private var feedOnScreen: Bool {
+        scenePhase == .active && streams?.channel == nil
+    }
 
     var body: some View {
         NavigationStack {
@@ -39,7 +46,7 @@ struct HomeView: View {
                 }
             }
             .background(Palette.background)
-            .onAppear { autoplay.isVisible = scenePhase == .active }
+            .onAppear { autoplay.isVisible = feedOnScreen }
             // Открыли эфир или другую вкладку: играющий плеер оставляем экрану эфира.
             .onDisappear {
                 autoplay.park()
@@ -60,7 +67,13 @@ struct HomeView: View {
         }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { autoplay.stop() }
-            autoplay.isVisible = phase == .active
+            autoplay.isVisible = feedOnScreen
+        }
+        // Открыли эфир из ленты — играющее превью переходит экрану эфира (тот продолжает с той же секунды);
+        // закрыли эфир — превью снова играют.
+        .onChange(of: streams?.channel?.id) { _, opened in
+            if opened != nil { autoplay.park() }
+            autoplay.isVisible = feedOnScreen
         }
         .task(id: AutoplayInputs(mode: autoplayMode, conditions: conditions)) {
             autoplay.mode = autoplayMode
@@ -122,7 +135,7 @@ private struct FollowingTabView: View {
             } else {
                 LazyVGrid(columns: AdaptiveLayout.cardColumns, spacing: Spacing.xl) {
                     ForEach(live) { stream in
-                        NavigationLink(value: stream.channel) { StreamCardView(stream: stream) }
+                        ChannelLink(channel: stream.channel) { StreamCardView(stream: stream) }
                             .buttonStyle(.plain)
                     }
                 }

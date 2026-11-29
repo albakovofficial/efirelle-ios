@@ -51,7 +51,7 @@ struct ProfileView: View {
                 }
             }
             .padding(.vertical, Spacing.xxs)
-            NavigationLink(value: Channel(id: viewer.username, name: viewer.displayName, initials: viewer.initials, tone: viewer.tone, followers: 0, avatarURL: viewer.avatarUrl)) {
+            ChannelLink(channel: Channel(id: viewer.username, name: viewer.displayName, initials: viewer.initials, tone: viewer.tone, followers: 0, avatarURL: viewer.avatarUrl)) {
                 Label("Мой канал", systemImage: "person.crop.square")
             }
             NavigationLink { StudioView() } label: {

@@ -3,8 +3,11 @@ import SwiftUI
 /// Панель чата эфира.
 struct ChatView: View {
     let model: ChatViewModel
+    @Environment(\.colorScheme) private var colorScheme
     /// Под эфиром на iPhone: на весь экран без скруглённой карточки, как на Twitch.
     var isEmbedded = false
+    /// Поверх видео в горизонтали: полупрозрачный тёмный фон, светлый текст.
+    var isOverlay = false
 
     @Environment(\.streamRepository) private var repository
     @Environment(Session.self) private var session
@@ -59,7 +62,8 @@ struct ChatView: View {
                 .padding(Spacing.s)
             }
         }
-        .background(Palette.surface, in: .rect(cornerRadius: isEmbedded ? 0 : Radius.xl))
+        .background(isOverlay ? AnyShapeStyle(Color.black.opacity(0.38)) : AnyShapeStyle(Palette.surface), in: .rect(cornerRadius: isOverlay ? Radius.l : (isEmbedded ? 0 : Radius.xl)))
+        .environment(\.colorScheme, isOverlay ? .dark : colorScheme)
         .task(id: model.prediction?.id) { await model.runPredictionCountdown() }
         .task(id: model.emotes) { await model.loadEmoteImages() }
         .task(id: model.notice) {

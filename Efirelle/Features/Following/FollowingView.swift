@@ -54,7 +54,7 @@ struct FollowingView: View {
             ScrollView {
                 LazyVStack(spacing: Spacing.xs) {
                     ForEach(channels) { status in
-                        NavigationLink(value: status.channel) {
+                        ChannelLink(channel: status.channel) {
                             ChannelStatusRow(status: status)
                                 .padding(Spacing.xs)
                                 .background(Palette.surface, in: .rect(cornerRadius: Radius.l))

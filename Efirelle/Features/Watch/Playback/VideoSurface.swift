@@ -42,23 +42,18 @@ private struct PlayerLayerView: UIViewRepresentable {
     let isActive: Bool
     let gravity: AVLayerVideoGravity
 
-    func makeUIView(context: Context) -> LayerView {
-        let view = LayerView()
+    func makeUIView(context: Context) -> VideoLayerView {
+        let view = VideoLayerView()
         view.playerLayer.videoGravity = gravity
         view.playerLayer.player = playback.player
         if isActive { playback.attach(view.playerLayer) }
         return view
     }
 
-    func updateUIView(_ view: LayerView, context: Context) {
+    func updateUIView(_ view: VideoLayerView, context: Context) {
         view.playerLayer.videoGravity = gravity
         // Плеер мог смениться: экран эфира забрал плеер превью из ленты.
         if view.playerLayer.player !== playback.player { view.playerLayer.player = playback.player }
         if isActive { playback.attach(view.playerLayer) }
-    }
-
-    final class LayerView: UIView {
-        override static var layerClass: AnyClass { AVPlayerLayer.self }
-        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer } // swiftlint:disable:this force_cast
     }
 }

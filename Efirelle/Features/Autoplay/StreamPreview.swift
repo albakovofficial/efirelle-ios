@@ -61,19 +61,15 @@ struct StreamPreview: View {
 private struct PreviewVideoLayer: UIViewRepresentable {
     let player: AVPlayer
 
-    func makeUIView(context: Context) -> LayerView {
-        let view = LayerView()
+    func makeUIView(context: Context) -> VideoLayerView {
+        // Пока в слое нет кадра, видна обложка карточки, а не чёрный прямоугольник.
+        let view = VideoLayerView(revealsWhenReady: true)
         view.playerLayer.videoGravity = .resizeAspectFill
         view.playerLayer.player = player
         return view
     }
 
-    func updateUIView(_ view: LayerView, context: Context) {
+    func updateUIView(_ view: VideoLayerView, context: Context) {
         if view.playerLayer.player !== player { view.playerLayer.player = player }
-    }
-
-    final class LayerView: UIView {
-        override static var layerClass: AnyClass { AVPlayerLayer.self }
-        var playerLayer: AVPlayerLayer { layer as! AVPlayerLayer } // swiftlint:disable:this force_cast
     }
 }

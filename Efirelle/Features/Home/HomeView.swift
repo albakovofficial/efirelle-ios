@@ -54,6 +54,10 @@ struct HomeView: View {
             .appDestinations()
         }
         .task { await model.load(from: repository) }
+        // Нажали «Отслеживать» на канале — вкладка «Отслеживаемые» сразу с ним.
+        .onReceive(NotificationCenter.default.publisher(for: .followingChanged)) { _ in
+            Task { await model.load(from: repository) }
+        }
         .onChange(of: scenePhase) { _, phase in
             if phase != .active { autoplay.stop() }
             autoplay.isVisible = phase == .active

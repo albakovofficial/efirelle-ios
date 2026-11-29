@@ -1,3 +1,4 @@
+import Combine
 import SwiftUI
 
 /// Вкладка «Отслеживаемые»: каналы из подписок, кто в эфире — сверху.
@@ -34,6 +35,10 @@ struct FollowingView: View {
         .task(id: session.viewer?.id) {
             guard session.viewer != nil else { return }
             await model.load(from: repository)
+        }
+        .onReceive(NotificationCenter.default.publisher(for: .followingChanged)) { _ in
+            guard session.viewer != nil else { return }
+            Task { await model.load(from: repository) }
         }
     }
 

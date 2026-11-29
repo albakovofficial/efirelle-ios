@@ -120,6 +120,12 @@ enum PendingFollows {
                 Analytics.track(.follow, ["source": "onboarding"])
             }
         }
+        if followed > 0 { NotificationCenter.default.post(name: .followingChanged, object: nil) }
         return followed
     }
+}
+
+extension Notification.Name {
+    /// Подписки изменились («Отслеживать» на канале, выбор каналов при первом запуске) — главная и «Отслеживаемые» обновляются.
+    static let followingChanged = Notification.Name("EfirelleFollowingChanged")
 }

@@ -88,6 +88,7 @@ final class WatchViewModel {
             isFollowing = result.isFollowing
             followers = result.followers
             if target, result.isFollowing { Analytics.track(.follow, ["source": "channel"]) }
+            NotificationCenter.default.post(name: .followingChanged, object: nil)
         } catch {
             isFollowing = !target
         }

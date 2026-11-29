@@ -1,3 +1,5 @@
+import Foundation
+
 /// Запись в чате: сообщение участника или событие канала (рейд).
 enum ChatEntry: Identifiable, Hashable, Sendable {
     case message(ChatMessage)
@@ -19,7 +21,7 @@ enum ChatEntry: Identifiable, Hashable, Sendable {
     }
 }
 
-struct ChatMessage: Identifiable, Hashable, Sendable, Decodable {
+struct ChatMessage: Identifiable, Hashable, Sendable {
     let id: String
     let author: String
     /// Адрес канала автора — для блокировки и запрета писать.
@@ -30,11 +32,45 @@ struct ChatMessage: Identifiable, Hashable, Sendable, Decodable {
     let text: String
     /// Ответ на сообщение: кому и начало исходного текста.
     var replyTo: Reply?
+    /// Аватарка автора: инициалы (пусто — возьмём из имени) и картинка, если загружена.
+    var initials = ""
+    var avatarURL: URL?
+    /// Когда отправлено — время рядом с ником.
+    var sentAt: Date?
 
     struct Reply: Hashable, Sendable, Decodable {
         let id: String
         let author: String
         let text: String
+    }
+
+    /// Инициалы для аватарки: с сервера, а если их нет — первые буквы имени.
+    var avatarInitials: String {
+        if !initials.isEmpty { return initials }
+        let words = author.split(separator: " ").prefix(2)
+        let letters = words.count > 1 ? words.compactMap(\.first).map(String.init).joined() : String(author.prefix(2))
+        return letters.uppercased()
+    }
+}
+
+extension ChatMessage: Decodable {
+    private enum CodingKeys: String, CodingKey {
+        case id, author, authorSlug, authorId, tone, badge, text, replyTo, initials, avatarUrl, createdAt
+    }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        id = try container.decode(String.self, forKey: .id)
+        author = try container.decode(String.self, forKey: .author)
+        authorSlug = try container.decode(String.self, forKey: .authorSlug)
+        authorId = try container.decode(String.self, forKey: .authorId)
+        tone = try container.decode(Tone.self, forKey: .tone)
+        badge = try container.decodeIfPresent(ChatBadge.self, forKey: .badge)
+        text = try container.decode(String.self, forKey: .text)
+        replyTo = try container.decodeIfPresent(Reply.self, forKey: .replyTo)
+        initials = try container.decodeIfPresent(String.self, forKey: .initials) ?? ""
+        avatarURL = try? container.decodeIfPresent(URL.self, forKey: .avatarUrl)
+        sentAt = (try? container.decodeIfPresent(String.self, forKey: .createdAt)).flatMap(ISODate.parse)
     }
 }
 
@@ -63,20 +99,4 @@ enum ChatBadge: String, Hashable, Sendable, Decodable {
     }
 
     var isPrivileged: Bool { self != .newcomer }
-
-    var title: String {
-        switch self {
-        case .broadcaster: "АВТОР"
-        case .moderator: "МОД"
-        case .newcomer: "НОВЫЙ"
-        }
-    }
-
-    var tone: Tone {
-        switch self {
-        case .broadcaster: .rose
-        case .moderator: .mint
-        case .newcomer: .sky
-        }
-    }
 }

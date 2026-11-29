@@ -25,28 +25,31 @@ struct ChatEntryRow: View {
     var body: some View {
         switch entry {
         case .message(let message):
-            VStack(alignment: .leading, spacing: 2) {
-                if let reply = message.replyTo {
-                    Text("↪ \(reply.author): \(reply.text)")
-                        .font(.brandCaption)
-                        .foregroundStyle(Palette.muted)
-                        .lineLimit(1)
-                }
-                HStack(alignment: .firstTextBaseline, spacing: 6) {
-                    if let badge = message.badge {
-                        BadgeView(text: badge.title, style: .tone(badge.tone), size: .small)
+            let isAuthor = message.badge == .broadcaster
+            let isMentioned = ChatText.mentions(message.text, username: username)
+            HStack(alignment: .top, spacing: 10) {
+                AvatarView(initials: message.avatarInitials, tone: message.tone, size: .small, imageURL: message.avatarURL)
+                VStack(alignment: .leading, spacing: 1) {
+                    if let reply = message.replyTo {
+                        Text("↪ \(reply.author): \(reply.text)")
+                            .font(.brandCaption)
+                            .foregroundStyle(Palette.muted)
+                            .lineLimit(1)
                     }
-                    Text("\(Text(verbatim: message.author).fontWeight(.heavy).foregroundStyle(message.tone.ink)) \(ChatText.text(message.text, emoteImages: emoteImages))")
-                        .font(.brandBody)
+                    header(message, isAuthor: isAuthor)
+                    ChatText.text(message.text, emoteImages: emoteImages)
+                        .font(.system(size: 15, weight: .medium))
                         .foregroundStyle(Palette.inkSoft)
                         .frame(maxWidth: .infinity, alignment: .leading)
                 }
             }
-            .padding(ChatText.mentions(message.text, username: username) ? Spacing.xs : 0)
+            // Сообщения автора — на красноватом фоне, упоминания вас — на голубом.
+            .padding(isAuthor || isMentioned ? Spacing.xs : 0)
             .background(
-                ChatText.mentions(message.text, username: username) ? Palette.accent.opacity(0.1) : .clear,
-                in: .rect(cornerRadius: Radius.s)
+                isAuthor ? Palette.authorTint : isMentioned ? Palette.accent.opacity(0.1) : .clear,
+                in: .rect(cornerRadius: Radius.m)
             )
+            .padding(.horizontal, isAuthor || isMentioned ? -Spacing.xs : 0)
             .contentShape(.rect)
             .accessibilityElement(children: .combine)
             .contextMenu {
@@ -68,6 +71,44 @@ struct ChatEntryRow: View {
             .padding(Spacing.s)
             .frame(maxWidth: .infinity, alignment: .leading)
             .background(event.tone.surface, in: .rect(cornerRadius: Radius.m))
+        }
+    }
+
+    /// Ник со значком и временем: у автора — красные «волны эфира» и «АВТОР», у модератора — изумрудный щит.
+    private func header(_ message: ChatMessage, isAuthor: Bool) -> some View {
+        HStack(spacing: 5) {
+            switch message.badge {
+            case .broadcaster:
+                RoleIcon(systemImage: "dot.radiowaves.left.and.right", color: Palette.author)
+                    .accessibilityLabel("Автор эфира")
+            case .moderator:
+                RoleIcon(systemImage: "checkmark.shield.fill", color: Palette.moderator)
+                    .accessibilityLabel("Модератор")
+            case .newcomer, nil:
+                EmptyView()
+            }
+            Text(verbatim: message.author)
+                .font(.system(size: 14, weight: .heavy))
+                .foregroundStyle(isAuthor ? Palette.authorInk : message.tone.ink)
+                .lineLimit(1)
+            if isAuthor {
+                Text("АВТОР")
+                    .font(.system(size: 10, weight: .black))
+                    .tracking(0.6)
+                    .foregroundStyle(Palette.authorLabelInk)
+                    .padding(.horizontal, 6)
+                    .padding(.vertical, 2)
+                    .background(Palette.authorLabel, in: .rect(cornerRadius: 6))
+                    .accessibilityHidden(true)
+            } else if message.badge == .newcomer {
+                BadgeView(text: "НОВЫЙ", style: .tone(.sky), size: .small)
+            }
+            if let sentAt = message.sentAt {
+                Text(sentAt, format: .dateTime.hour().minute())
+                    .font(.system(size: 12, weight: .medium))
+                    .monospacedDigit()
+                    .foregroundStyle(Palette.muted)
+            }
         }
     }
 
@@ -101,5 +142,19 @@ struct ChatEntryRow: View {
                 Label("Запретить писать навсегда", systemImage: "hand.raised")
             }
         }
+    }
+}
+
+/// Значок роли перед ником: цветной квадратик с белой иконкой.
+private struct RoleIcon: View {
+    let systemImage: String
+    let color: Color
+
+    var body: some View {
+        Image(systemName: systemImage)
+            .font(.system(size: 10, weight: .bold))
+            .foregroundStyle(.white)
+            .frame(width: 18, height: 18)
+            .background(color, in: .rect(cornerRadius: 5))
     }
 }

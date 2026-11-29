@@ -21,6 +21,15 @@ enum Palette {
     static let wave = Color(hex: 0x22C3E6)
 
     static let live = Color(light: 0xD9303A, dark: 0xE5484D)
+
+    /// Автор эфира в чате: красный значок «волны эфира», ник, плашка «АВТОР» и подсветка его сообщений.
+    static let author = Color(light: 0xF2303D, dark: 0xFF4651)
+    static let authorInk = Color(light: 0xC81E2B, dark: 0xFF8D95)
+    static let authorTint = Color(light: 0xFDECEE, dark: 0x3A1E24)
+    static let authorLabel = Color(light: 0xFDE0E3, dark: 0x5A2128)
+    static let authorLabelInk = Color(light: 0xC81E2B, dark: 0xFFB3B9)
+    /// Модератор в чате: изумрудный щит перед ником.
+    static let moderator = Color(hex: 0x12B76A)
     static let glass = Color(light: 0xFFFFFF, dark: 0x1B1B22).opacity(0.86)
     /// Светлый блик на обложках.
     static let highlight = Color(light: 0xFFFFFF, dark: 0xFFFFFF, darkOpacity: 0.12).opacity(0.5)

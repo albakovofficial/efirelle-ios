@@ -24,6 +24,7 @@ struct APIDecodingTests {
     func events() throws {
         let message = """
         {"type":"message","message":{"kind":"message","id":"1","author":"Мира","authorSlug":"mira","authorId":"u1",
+         "initials":"МИ","avatarUrl":"https://efirelle.ru/uploads/mira.jpg",
          "tone":"mint","badge":{"type":"broadcaster"},"text":"привет","createdAt":"2026-11-28T10:00:00.000Z"}}
         """
         let decoded = try JSONDecoder().decode(ChatServerEvent.self, from: Data(message.utf8))
@@ -32,6 +33,9 @@ struct APIDecodingTests {
             return
         }
         #expect(chat.badge == .broadcaster)
+        #expect(chat.avatarInitials == "МИ")
+        #expect(chat.avatarURL?.lastPathComponent == "mira.jpg")
+        #expect(chat.sentAt == Date(timeIntervalSince1970: 1_795_860_000))
 
         let viewers = try JSONDecoder().decode(ChatServerEvent.self, from: Data(#"{"type":"viewers","count":4}"#.utf8))
         #expect(viewers == .viewers(4))

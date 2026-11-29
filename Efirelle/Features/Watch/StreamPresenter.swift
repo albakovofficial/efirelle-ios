@@ -33,10 +33,7 @@ final class StreamPresenter {
 
     /// Эфир свёрнут в мини-плеер.
     var isMini: Bool { channel != nil && mode == .mini }
-    /// Эфир закрывает вкладки целиком.
-    var coversTabs: Bool { channel != nil && mode == .expanded }
-
-    private static let spring = Animation.spring(duration: 0.48, bounce: 0.12)
+    static let spring = Animation.spring(duration: 0.48, bounce: 0.12)
 
     /// Открыть канал поверх вкладок; тот же канал уже открыт (в мини-плеере) — просто развернуть.
     func open(_ channel: Channel, stream: LiveStream? = nil, from source: CGRect? = nil) {
@@ -160,12 +157,11 @@ struct StreamOverlay: View {
                     .allowsHitTesting(false)
                     // Сворачиваясь, тень гаснет сразу, а не вместе с пружиной экрана: иначе на миг почти чёрный экран.
                     .animation(.easeOut(duration: 0.12), value: presenter.mode)
-                NavigationStack {
-                    WatchView(channel: channel, preview: presenter.preview, playback: presenter.playback, presenter: presenter)
-                        .appDestinations()
-                }
-                .clipShape(RevealShape(top: layout.visibleTop, height: layout.visibleHeight, corner: layout.corner))
-                .scaleEffect(layout.scale, anchor: .topLeading)
+                StreamScreen(presenter: presenter, channel: channel)
+                    .clipShape(RevealShape(top: layout.visibleTop, height: layout.visibleHeight, corner: layout.corner))
+                    // Сворачиваясь, экран сразу обрезается до видео — автор и чат под ним не мелькают, пока он летит вниз.
+                    .animation(presenter.mode == .mini ? .easeOut(duration: 0.18) : StreamPresenter.spring, value: presenter.mode)
+                    .scaleEffect(layout.scale, anchor: .topLeading)
                 .offset(x: layout.x, y: layout.y)
                 .ignoresSafeArea(.container)
                 // Сворачиваясь, экран сжимается прямо в мини-плеер и уступает ему место, когда тот уже под ним;
@@ -177,6 +173,20 @@ struct StreamOverlay: View {
             }
         }
         .onAppear { presenter.animateIn() }
+    }
+}
+
+/// Экран эфира в слое. Отдельный вид: пока экран тянут пальцем, меняется только положение слоя,
+/// а сам экран с плеером и чатом не пересоздаётся на каждом кадре.
+private struct StreamScreen: View {
+    let presenter: StreamPresenter
+    let channel: Channel
+
+    var body: some View {
+        NavigationStack {
+            WatchView(channel: channel, preview: presenter.preview, playback: presenter.playback, presenter: presenter)
+                .appDestinations()
+        }
     }
 }
 
@@ -211,16 +221,15 @@ private struct OverlayLayout {
         // Откуда растём: карточка, а если её нет — полоса видео внизу экрана.
         let source = presenter.source ?? CGRect(x: 0, y: size.height, width: width, height: width * 9 / 16)
         let startScale = source.width / width
-        // Вниз за пальцем: экран чуть уменьшается, как на Twitch.
-        let dragScale = 1 - min(drag, 500) / 500 * 0.18
-        let grownScale = lerp(startScale, 1, p)
-        scale = grownScale * dragScale
-        x = lerp(source.minX, 0, p) + width * grownScale * (1 - dragScale) / 2
+        // Вниз за пальцем экран только сдвигается, не меняя размера: чат и видео внутри не вздрагивают.
+        scale = lerp(startScale, 1, p)
+        x = lerp(source.minX, 0, p)
         y = lerp(source.minY - safeTop * startScale, 0, p) + drag
         // Полоса под строкой состояния над видео обрезается, как только экран потянули вниз.
         visibleTop = max(lerp(safeTop, 0, p), min(drag, safeTop))
         visibleHeight = lerp(source.height / startScale, size.height, p)
-        corner = lerp(Radius.m / startScale, 0, p) + (drag > 0 ? 28 : 0)
+        // Углы скругляются плавно, вместе с пальцем.
+        corner = lerp(Radius.m / startScale, 0, p) + min(drag, 120) / 120 * 28
         let fade = 1 - min(drag, 600) / 600
         backdrop = Double(p * fade * 0.9)
     }

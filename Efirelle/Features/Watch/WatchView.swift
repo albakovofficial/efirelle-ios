@@ -19,6 +19,8 @@ struct WatchView: View {
     @State private var isFullscreen = false
     /// Чат лёжа: сбоку, поверх видео или выключен (двойное касание).
     @State private var landscapeChat: LandscapeChat = .off
+    /// Пишут в чат (открыта клавиатура): автор и «Отслеживать» уходят, чтобы над клавиатурой были видны сообщения.
+    @State private var isTyping = false
 
     private let sideChatWidth: CGFloat = 380
 
@@ -69,6 +71,8 @@ struct WatchView: View {
         }
         // Окно видео — у того, что сейчас на экране: экран эфира, профиль или мини-плеер над вкладками.
         .onChange(of: videoPlace, initial: true) { _, place in playback.place = place }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillShowNotification)) { _ in isTyping = true }
+        .onReceive(NotificationCenter.default.publisher(for: UIResponder.keyboardWillHideNotification)) { _ in isTyping = false }
         // Мини-плееру нужны эфир и пауза автора.
         .onChange(of: model.stream?.id, initial: true) { presenter.stream = model.stream }
         .onChange(of: model.isPaused, initial: true) { _, paused in presenter.isPaused = paused }
@@ -154,14 +158,17 @@ struct WatchView: View {
                 // Автор и чат плавно растворяются и появляются вместе с поворотом экрана — без чёрного экрана.
                 if !fullscreenLayout {
                     VStack(spacing: 0) {
-                        StreamInfoBar(model: model, watch: watch, stream: stream) { showsProfile = true }
-                        Divider()
+                        if !isTyping {
+                            StreamInfoBar(model: model, watch: watch, stream: stream) { showsProfile = true }
+                            Divider()
+                        }
                         ChatView(model: model.chat, isEmbedded: true)
                     }
                     .transition(.opacity)
                 }
             }
             .animation(.spring(duration: 0.42, bounce: 0.1), value: landscapeChat)
+            .animation(.smooth(duration: 0.25), value: isTyping)
             .animation(Self.fullscreenAnimation, value: fullscreenLayout)
         }
         .ignoresSafeArea(.container, edges: fullscreenLayout ? .all : [])

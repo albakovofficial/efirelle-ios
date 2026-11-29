@@ -65,6 +65,9 @@ final class StreamPlayback {
     /// Снимок последнего кадра; у каждого потока свой.
     @ObservationIgnored private var grabber: FrameGrabber?
     @ObservationIgnored private var unfreezeTask: Task<Void, Never>?
+    /// Новое качество, которое готовится в фоне (бесшовная смена), и срок, после которого меняем обычным способом.
+    @ObservationIgnored private var incoming: AVPlayer?
+    @ObservationIgnored private var incomingTimeout: Task<Void, Never>?
 
     /// Плеер превью из ленты: эфир продолжается с той же секунды, только со звуком.
     func adopt(_ player: AVPlayer, url: URL, view: VideoLayerView?, poster: UIImage? = nil) {
@@ -115,7 +118,8 @@ final class StreamPlayback {
         guard selection != self.selection else { return }
         self.selection = selection
         if selection == .auto { autoIndex = AutoQualityPolicy.initialIndex(count: qualities.count) }
-        apply()
+        if let target = resolvedURL { switchSmoothly(to: target) }
+        startMonitor()
     }
 
     /// «Только звук»: картинку убираем, поток — самый лёгкий, на экране блокировки — название эфира и пауза.
@@ -125,6 +129,7 @@ final class StreamPlayback {
         if enabled {
             // Без слоя видео система не останавливает звук при сворачивании, а картинка в картинке не нужна.
             if isPictureInPictureActive { pictureInPicture?.stopPictureInPicture() }
+            cancelSwitch()
             videoView.playerLayer.player = nil
             pictureInPicture = nil
             nowPlaying.show(title: title, artist: artist, playback: self)
@@ -138,6 +143,7 @@ final class StreamPlayback {
     /// Новый адрес (другое качество) — меняем поток, не трогая паузу и звук.
     private func load(_ url: URL?) {
         guard url != self.url else { return }
+        cancelSwitch()
         self.url = url
         lastSwitch = .now
         lastStalls = 0
@@ -165,6 +171,63 @@ final class StreamPlayback {
         }
     }
 
+    /// Смена качества без остановки: новый поток играет в фоне без звука, пока не даст картинку, —
+    /// тогда занимает место текущего в один кадр. Видео скрыто, на паузе или в картинке в картинке — обычная замена.
+    private func switchSmoothly(to target: URL) {
+        guard target != url else { return }
+        guard !isAudioOnly, !isAuthorAway, isPlaying, !isPictureInPictureActive, videoView.window != nil,
+              player.currentItem?.status == .readyToPlay else {
+            load(target)
+            return
+        }
+        cancelSwitch()
+        let next = AVPlayer(playerItem: AVPlayerItem(url: target))
+        next.isMuted = true
+        next.preventsDisplaySleepDuringVideoPlayback = true
+        incoming = next
+        url = target
+        lastSwitch = .now
+        lastStalls = 0
+        videoView.crossfade(to: next) { [weak self] in
+            self?.finishSwitch()
+        }
+        next.play()
+        incomingTimeout = Task { [weak self] in
+            try? await Task.sleep(for: .seconds(10))
+            guard let self, !Task.isCancelled, self.incoming != nil else { return }
+            // Новый поток так и не дал картинку — меняем обычным способом.
+            self.url = nil
+            self.load(target)
+        }
+    }
+
+    /// Новый поток уже на экране: он становится основным, старый останавливается.
+    private func finishSwitch() {
+        guard let next = incoming else { return }
+        incomingTimeout?.cancel()
+        incomingTimeout = nil
+        incoming = nil
+        let old = player
+        player = next
+        next.isMuted = isMuted
+        grabber = FrameGrabber(item: next.currentItem)
+        old.pause()
+        old.replaceCurrentItem(with: nil)
+        // Картинка в картинке привязана к слою — у нового слоя свой контроллер.
+        pictureInPicture = nil
+        setUpPictureInPicture()
+    }
+
+    /// Отменить смену в фоне (пауза, другое качество, ушли с экрана).
+    private func cancelSwitch() {
+        incomingTimeout?.cancel()
+        incomingTimeout = nil
+        incoming?.pause()
+        incoming?.replaceCurrentItem(with: nil)
+        incoming = nil
+        videoView.cancelCrossfade()
+    }
+
     private func apply() {
         load(resolvedURL)
         startMonitor()
@@ -186,8 +249,8 @@ final class StreamPlayback {
     }
 
     private func evaluate() {
-        // Автор пропал — потока нет, и это не ошибка: ждём его, не дёргая сервер.
-        guard !isAuthorAway, let item = player.currentItem else { return }
+        // Автор пропал — потока нет, и это не ошибка: ждём его, не дёргая сервер. Новое качество ещё готовится — ждём его.
+        guard !isAuthorAway, incoming == nil, let item = player.currentItem else { return }
         if item.status == .failed {
             retryFailed()
             return
@@ -209,7 +272,7 @@ final class StreamPlayback {
         )
         guard next != autoIndex else { return }
         autoIndex = next
-        load(resolvedURL)
+        if let target = resolvedURL { switchSmoothly(to: target) }
     }
 
     /// Плейлиста ещё нет (эфир только начался) или поток оборвался — тот же адрес заново, с паузой до 10 секунд.
@@ -230,6 +293,7 @@ final class StreamPlayback {
         unfreezeTask?.cancel()
         if away {
             if !isAudioOnly, frozenFrame == nil { frozenFrame = lastFrame() }
+            cancelSwitch()
             player.pause()
             return
         }
@@ -278,6 +342,7 @@ final class StreamPlayback {
         if playing {
             player.play()
         } else {
+            cancelSwitch()
             player.pause()
             isBehindLive = true
         }
@@ -321,7 +386,11 @@ final class StreamPlayback {
             host.addSubview(videoView)
             CATransaction.commit()
         }
-        guard isPictureInPictureSupported, pictureInPicture == nil else { return }
+        setUpPictureInPicture()
+    }
+
+    private func setUpPictureInPicture() {
+        guard isPictureInPictureSupported, pictureInPicture == nil, !isAudioOnly else { return }
         let controller = AVPictureInPictureController(playerLayer: videoView.playerLayer)
         controller?.canStartPictureInPictureAutomaticallyFromInline = true
         controller?.delegate = pictureInPictureDelegate
@@ -331,6 +400,7 @@ final class StreamPlayback {
     /// Ушли с экрана канала: без картинки в картинке звук не должен продолжаться.
     func stopIfNotInPictureInPicture() {
         guard !isPictureInPictureActive else { return }
+        cancelSwitch()
         player.pause()
         monitor?.cancel()
         monitor = nil

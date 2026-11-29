@@ -1,13 +1,18 @@
 import SwiftUI
 
-/// Экран канала. На iPhone чат идёт под плеером, на iPad и в широком окне — справа.
+/// Экран канала, как на Twitch. Идёт эфир — на iPhone видео во всю ширину сверху, под ним автор и «Отслеживать»,
+/// всё остальное место — чат; на iPad чат справа. Касание аватара или имени открывает профиль канала,
+/// эфир при этом продолжается в мини-плеере. Канал не в эфире — сразу профиль.
 struct WatchView: View {
     @Environment(\.streamRepository) private var repository
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
+    @Environment(\.dismiss) private var dismiss
     @State private var model: WatchViewModel
+    /// Один плеер на эфир, мини-плеер в профиле и полный экран.
+    @State private var playback = StreamPlayback()
+    @State private var showsProfile = false
 
     private let sideChatWidth: CGFloat = 380
-    private let inlineChatHeight: CGFloat = 560
 
     init(channel: Channel) {
         _model = State(initialValue: WatchViewModel(channel: channel))
@@ -15,78 +20,79 @@ struct WatchView: View {
 
     var body: some View {
         LoadStateView(state: model.state, retry: { await model.load(from: repository) }, skeleton: .watch) { watch in
-            if horizontalSizeClass == .regular {
-                HStack(alignment: .top, spacing: Spacing.l) {
-                    ScrollView { mainColumn(watch) }
-                    ChatView(model: model.chat)
-                        .frame(width: sideChatWidth)
-                }
-                .padding(Spacing.l)
+            if let stream = watch.stream {
+                live(watch, stream)
             } else {
-                ScrollView {
-                    VStack(spacing: Spacing.l) {
-                        mainColumn(watch)
-                        ChatView(model: model.chat)
-                            .frame(height: inlineChatHeight)
-                    }
-                    .padding(Spacing.m)
-                }
+                ChannelProfileView(model: model, watch: watch)
             }
         }
         .background(Palette.background)
         .navigationTitle(model.state.value?.channel.name ?? model.channel.name)
         .navigationBarTitleDisplayMode(.inline)
+        .toolbar(isImmersive ? .hidden : .visible, for: .navigationBar)
+        .statusBarHidden(isImmersive)
+        .navigationDestination(isPresented: $showsProfile) {
+            if let watch = model.state.value {
+                ChannelProfileView(model: model, watch: watch, playback: playback) { showsProfile = false }
+                    .navigationTitle(watch.channel.name)
+                    .navigationBarTitleDisplayMode(.inline)
+                    .toolbar(.visible, for: .navigationBar)
+                    .statusBarHidden(false)
+            }
+        }
         .task { await model.load(from: repository) }
         .task { await model.listen(to: repository) }
         // Снизу чат с полем ввода — нижняя панель ему мешает.
         .hidesTabBar()
     }
 
-    private func mainColumn(_ watch: ChannelWatch) -> some View {
-        VStack(spacing: Spacing.l) {
-            if let stream = watch.stream {
-                PlayerView(stream: stream, viewers: model.viewers, isPaused: model.isPaused, chat: model.chat)
-            } else {
-                OfflineStageView(channel: watch.channel)
-            }
-            ChannelHeaderView(model: model, watch: watch)
-            if watch.stream != nil, !model.markers.isEmpty {
-                StreamMomentsView(markers: model.markers)
-            }
-            ChannelAboutView(channel: watch.channel, about: watch.about, schedule: watch.schedule)
-            if !watch.clips.isEmpty {
-                VStack(alignment: .leading, spacing: Spacing.s) {
-                    SectionHeader(title: "Клипы", subtitle: "Лучшие моменты, которые сохранили зрители")
-                    ClipsStripView(clips: watch.clips)
+    /// iPhone и идёт эфир: видео до самого верха, без панели навигации и строки состояния — как на Twitch.
+    private var isImmersive: Bool {
+        horizontalSizeClass != .regular && model.stream != nil
+    }
+
+    @ViewBuilder
+    private func live(_ watch: ChannelWatch, _ stream: LiveStream) -> some View {
+        if horizontalSizeClass == .regular {
+            HStack(alignment: .top, spacing: Spacing.l) {
+                ScrollView {
+                    VStack(spacing: Spacing.m) {
+                        player(stream, cornerRadius: Radius.l)
+                        StreamInfoBar(model: model, watch: watch, stream: stream) { showsProfile = true }
+                            .clipShape(.rect(cornerRadius: Radius.l))
+                        if !model.markers.isEmpty {
+                            StreamMomentsView(markers: model.markers)
+                        }
+                    }
                 }
+                ChatView(model: model.chat)
+                    .frame(width: sideChatWidth)
             }
-            if !watch.recordings.isEmpty {
-                RecordingsListView(recordings: watch.recordings, channel: watch.channel.id)
+            .padding(Spacing.l)
+        } else {
+            VStack(spacing: 0) {
+                player(stream, cornerRadius: 0)
+                    // Чёрный фон уходит под вырез экрана, видео — сразу под ним.
+                    .background(Color.black.ignoresSafeArea(edges: .top))
+                StreamInfoBar(model: model, watch: watch, stream: stream) { showsProfile = true }
+                Divider()
+                ChatView(model: model.chat, isEmbedded: true)
             }
+            .background(Palette.surface)
         }
     }
-}
 
-/// Заставка, пока канал не в эфире. Экран обновится сам, когда эфир начнётся.
-private struct OfflineStageView: View {
-    let channel: Channel
-
-    var body: some View {
-        ThumbnailView(tone: channel.tone, cornerRadius: Radius.l)
-            .aspectRatio(16 / 9, contentMode: .fit)
-            .overlay(alignment: .bottomLeading) {
-                VStack(alignment: .leading, spacing: Spacing.xxs) {
-                    Text("\(channel.name) сейчас не в эфире")
-                        .font(.brandHeadline)
-                        .foregroundStyle(Palette.ink)
-                    Text("Экран обновится сам, когда эфир начнётся")
-                        .font(.brandCaption)
-                        .foregroundStyle(channel.tone.ink)
-                }
-                .padding(Spacing.m)
-            }
-            .padding(Spacing.xs)
-            .background(Palette.surface, in: .rect(cornerRadius: Radius.xl))
+    private func player(_ stream: LiveStream, cornerRadius: CGFloat) -> some View {
+        PlayerView(
+            stream: stream,
+            viewers: model.viewers,
+            isPaused: model.isPaused,
+            chat: model.chat,
+            playback: playback,
+            keepsPlaying: showsProfile,
+            cornerRadius: cornerRadius,
+            onCollapse: horizontalSizeClass == .regular ? nil : { dismiss() }
+        )
     }
 }
 

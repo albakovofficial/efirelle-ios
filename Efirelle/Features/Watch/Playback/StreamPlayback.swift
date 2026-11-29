@@ -313,6 +313,20 @@ final class StreamPlayback {
         monitor?.cancel()
         monitor = nil
         nowPlaying.clear()
+        isStopped = true
+    }
+
+    /// Остановлен уходом с экрана или крестиком мини-плеера — при возвращении эфир продолжается с живого края.
+    private(set) var isStopped = false
+
+    /// Вернулись к эфиру после остановки: свежий поток с живого края и снова следим за качеством.
+    func resume() {
+        guard isStopped else { return }
+        isStopped = false
+        isPlaying = true
+        reload()
+        startMonitor()
+        if isAudioOnly { nowPlaying.show(title: title, artist: artist, playback: self) }
     }
 }
 

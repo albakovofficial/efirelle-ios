@@ -3,6 +3,8 @@ import SwiftUI
 /// Панель чата эфира.
 struct ChatView: View {
     let model: ChatViewModel
+    /// Под эфиром на iPhone: на весь экран без скруглённой карточки, как на Twitch.
+    var isEmbedded = false
 
     @Environment(\.streamRepository) private var repository
     @Environment(Session.self) private var session
@@ -57,7 +59,7 @@ struct ChatView: View {
                 .padding(Spacing.s)
             }
         }
-        .background(Palette.surface, in: .rect(cornerRadius: Radius.xl))
+        .background(Palette.surface, in: .rect(cornerRadius: isEmbedded ? 0 : Radius.xl))
         .task(id: model.prediction?.id) { await model.runPredictionCountdown() }
         .task(id: model.emotes) { await model.loadEmoteImages() }
         .task(id: model.notice) {
@@ -88,7 +90,7 @@ struct ChatView: View {
             .fixedSize()
         }
         .padding(.horizontal, Spacing.m)
-        .padding(.vertical, Spacing.s)
+        .padding(.vertical, isEmbedded ? Spacing.xs : Spacing.s)
     }
 
     private var messages: some View {

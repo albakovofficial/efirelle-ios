@@ -19,6 +19,9 @@ final class WatchViewModel {
     private(set) var isFollowing = false
     private(set) var followers = 0
     private(set) var isUpdatingFollow = false
+    /// Канал уже пришёл с сервера. До этого (открыли из карточки) неизвестно, отслеживаете ли вы его и ваш ли он —
+    /// кнопка не показывает «Отслеживать» наугад.
+    private(set) var isFollowKnown = false
 
     /// `preview` — эфир из карточки: экран сразу показывает видео, остальное (чат, описание, записи) догружается.
     init(channel: Channel, preview: LiveStream? = nil) {
@@ -49,6 +52,7 @@ final class WatchViewModel {
             isPaused = watch.stream?.paused ?? false
             markers = watch.markers
             isFollowing = watch.isFollowing
+            isFollowKnown = true
             followers = watch.channel.followers
             chat.reset(messages: watch.chat, prediction: watch.prediction, isOwner: watch.isOwner, emotes: watch.emotes, rules: watch.chatRules)
         }

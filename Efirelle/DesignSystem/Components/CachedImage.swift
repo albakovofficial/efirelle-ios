@@ -74,3 +74,25 @@ final class ImageMemoryCache {
         if let key { byKey.setObject(image, forKey: key as NSString) }
     }
 }
+
+/// Последние кадры эфиров, которые только что смотрели: карточка в ленте показывает такой кадр,
+/// а не обложку с сервера (она может отставать на минуту-две). Кадр старше минуты уже не нужен —
+/// к этому времени обновится и обложка.
+@MainActor
+@Observable
+final class LiveFrames {
+    static let shared = LiveFrames()
+
+    private static let lifetime: TimeInterval = 60
+    private var frames: [String: (image: UIImage, date: Date)] = [:]
+
+    func frame(for id: String) -> UIImage? {
+        guard let entry = frames[id], Date.now.timeIntervalSince(entry.date) < Self.lifetime else { return nil }
+        return entry.image
+    }
+
+    func store(_ image: UIImage, for id: String) {
+        frames = frames.filter { Date.now.timeIntervalSince($0.value.date) < Self.lifetime }
+        frames[id] = (image, .now)
+    }
+}

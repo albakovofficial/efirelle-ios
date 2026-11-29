@@ -19,6 +19,10 @@ struct StreamPreview: View {
                     // Свежий кадр грузится поверх прошлого кадра этого эфира — без пустой карточки между ними.
                     CachedImage(url: url, key: stream.id)
                 }
+                // Эфир только что смотрели — его последний кадр свежее обложки с сервера.
+                if let frame = LiveFrames.shared.frame(for: stream.id) {
+                    Image(uiImage: frame).resizable().aspectRatio(contentMode: .fill)
+                }
             }
             .overlay {
                 if isPlaying, let autoplay, let view = autoplay.videoView {

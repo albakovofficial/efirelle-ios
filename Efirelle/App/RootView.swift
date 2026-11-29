@@ -42,7 +42,7 @@ struct RootView: View {
         .overlay {
             if let channel = streams.channel {
                 StreamOverlay(presenter: streams, channel: channel)
-                    .id(channel.id)
+                    .id(streams.session)
                     // Появляется, вырастая из карточки (сам слой); закрывается — уезжает вниз.
                     .transition(.asymmetric(insertion: .identity, removal: .move(edge: .bottom).combined(with: .opacity)))
             }

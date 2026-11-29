@@ -16,8 +16,6 @@ struct PlayerView: View {
     var chat: ChatViewModel?
     /// Один плеер на экран эфира и мини-плеер в профиле канала.
     let playback: StreamPlayback
-    /// Плеер сейчас не на экране (открыт профиль или мини-плеер): картинка в картинке привязывается к видимому видео.
-    var isCovered = false
     /// Скругление углов: на iPhone видео во всю ширину без скругления, на iPad — карточкой.
     var cornerRadius: CGFloat = 0
     /// Во весь экран: кнопки «кино», двойное касание — чат, смахивание вниз — выход.
@@ -55,7 +53,6 @@ struct PlayerView: View {
         isPaused: Bool = false,
         chat: ChatViewModel? = nil,
         playback: StreamPlayback,
-        isCovered: Bool = false,
         cornerRadius: CGFloat = 0,
         isFullscreen: Bool = false,
         landscapeChat: Binding<LandscapeChat> = .constant(.off),
@@ -70,7 +67,6 @@ struct PlayerView: View {
         self.isPaused = isPaused
         self.chat = chat
         self.playback = playback
-        self.isCovered = isCovered
         self.cornerRadius = cornerRadius
         self.isFullscreen = isFullscreen
         _landscapeChat = landscapeChat
@@ -88,8 +84,7 @@ struct PlayerView: View {
             // Лёжа двойное касание переключает чат, одно — показывает или прячет кнопки.
             ZStack {
                 Color.black
-                // Картинка в картинке привязывается к видимому видео: свёрнутый экран уступает мини-плееру.
-                VideoSurface(playback: playback, stream: stream, isActive: !isCovered)
+                VideoSurface(playback: playback, stream: stream, place: .stream)
             }
             .contentShape(.rect)
             .gesture(isFullscreen ? landscapeTaps : AnyGesture(TapGesture().onEnded { toggleControls() }))

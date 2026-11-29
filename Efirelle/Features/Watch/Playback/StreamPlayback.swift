@@ -31,6 +31,10 @@ final class StreamPlayback {
     /// Последний известный кадр (из превью ленты или снятый при сворачивании): под слоем видео,
     /// пока тот не получил свой кадр.
     private(set) var poster: UIImage?
+    /// Где эфир сейчас на экране. Окно видео одно, и забирает его только это место — уходящий экран
+    /// не утащит его обратно (иначе видео замирает на снимке).
+    enum Place { case stream, mini, profile }
+    var place: Place = .stream
 
     var isPictureInPictureSupported: Bool { AVPictureInPictureController.isPictureInPictureSupported() }
 
@@ -244,8 +248,10 @@ final class StreamPlayback {
     }
 
     /// Запомнить текущий кадр: новый слой видео (мини-плеер) до первого своего кадра покажет его.
-    func capturePoster() {
+    @discardableResult
+    func capturePoster() -> UIImage? {
         if let frame = lastFrame() { poster = frame }
+        return poster
     }
 
     /// Тот же адрес заново — когда поток перезапустился (автор вернулся после паузы).

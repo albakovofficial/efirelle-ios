@@ -11,6 +11,8 @@ final class StreamPresenter {
 
     /// Открытый канал; nil — эфира поверх вкладок нет.
     private(set) var channel: Channel?
+    /// Каждое открытие — новый слой эфира: открыли снова, пока прежний ещё уезжал, — новый всё равно вырастет из карточки.
+    private(set) var session = UUID()
     /// Плеер открытого эфира: общий для экрана эфира и мини-плеера.
     private(set) var playback = StreamPlayback()
     private(set) var mode: Mode = .expanded
@@ -57,6 +59,7 @@ final class StreamPresenter {
         drag = 0
         appearance = 0
         self.source = source.flatMap { $0.width > 1 ? $0 : nil }
+        session = UUID()
         self.channel = channel
     }
 
@@ -71,8 +74,8 @@ final class StreamPresenter {
             close()
             return
         }
-        // Мини-плеер покажет этот кадр, пока его слой видео не получит свой.
-        playback.capturePoster()
+        // Мини-плеер покажет этот кадр, пока его слой видео не получит свой; карточка в ленте — тоже.
+        rememberFrame()
         withAnimation(Self.spring) {
             mode = .mini
             drag = 0
@@ -89,12 +92,19 @@ final class StreamPresenter {
 
     /// Закрыть эфир: экран эфира уходит — плеер останавливается сам (если не в картинке в картинке).
     func close() {
+        rememberFrame()
         playback.stopIfNotInPictureInPicture()
         withAnimation(.snappy(duration: 0.3)) {
             channel = nil
             stream = nil
             drag = 0
         }
+    }
+
+    /// Текущий кадр эфира — карточке этого эфира в ленте, вместо старой обложки с сервера.
+    private func rememberFrame() {
+        guard let id = stream?.id, let frame = playback.capturePoster() else { return }
+        LiveFrames.shared.store(frame, for: id)
     }
 
     /// Палец отпустили: далеко или быстро вниз — в мини-плеер, иначе обратно.
@@ -205,7 +215,7 @@ private struct OverlayLayout {
         scale = grownScale * dragScale
         x = lerp(source.minX, 0, p) + width * grownScale * (1 - dragScale) / 2
         y = lerp(source.minY - safeTop * startScale, 0, p) + drag
-        // Чёрная полоса под вырезом экрана над видео: обрезается, как только экран потянули вниз.
+        // Полоса под строкой состояния над видео обрезается, как только экран потянули вниз.
         visibleTop = max(lerp(safeTop, 0, p), min(drag, safeTop))
         visibleHeight = lerp(source.height / startScale, size.height, p)
         corner = lerp(Radius.m / startScale, 0, p) + (drag > 0 ? 28 : 0)
@@ -259,7 +269,7 @@ struct FloatingMiniPlayer: View {
         let playback = presenter.playback
         ZStack {
             Color.black
-            VideoSurface(playback: playback, stream: stream)
+            VideoSurface(playback: playback, stream: stream, place: .mini)
             if presenter.isPaused {
                 PausedOverlay(compact: true)
             } else if playback.isAudioOnly {

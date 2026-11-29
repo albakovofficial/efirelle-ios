@@ -4,11 +4,11 @@ import UIKit
 /// Область видео. Если у эфира есть HLS-адрес — играет поток, иначе показывает обложку.
 /// Пока в слое нет кадра (только открыли, сменился слой), виден последний кадр эфира на чёрном,
 /// а не цветная заглушка; поля вокруг видео — чёрные.
-/// `isActive` — этот слой сейчас на экране: к нему привязывается картинка в картинке.
+/// `place` — где эта область: окно видео переезжает сюда, только когда эфир показывают именно здесь.
 struct VideoSurface: View {
     let playback: StreamPlayback
     let stream: LiveStream
-    var isActive = true
+    let place: StreamPlayback.Place
 
     var body: some View {
         ZStack {
@@ -21,7 +21,7 @@ struct VideoSurface: View {
                 } else {
                     CachedImage(url: stream.thumbnailURL, key: stream.id, contentMode: .fit)
                 }
-                PlayerLayerView(playback: playback, isActive: isActive)
+                PlayerLayerView(playback: playback, isActive: playback.place == place)
                     .accessibilityElement()
                     .accessibilityLabel("Видео эфира")
                     .accessibilityAddTraits(.startsMediaSession)

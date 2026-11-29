@@ -12,7 +12,13 @@ struct FollowChannelButton: View {
 
     var body: some View {
         Group {
-            if watch.isOwner {
+            if !model.isFollowKnown {
+                // Пока не знаем — пустая кнопка того же размера, без мигания «Отслеживать» → «Отслеживаете».
+                Capsule()
+                    .fill(Palette.surfaceMuted)
+                    .frame(maxWidth: .infinity, minHeight: 40, maxHeight: 40)
+                    .accessibilityHidden(true)
+            } else if watch.isOwner {
                 NavigationLink { StudioView() } label: {
                     Label("Студия", systemImage: "dot.radiowaves.left.and.right")
                         .font(.brandCallout)
@@ -36,6 +42,7 @@ struct FollowChannelButton: View {
                 .followFeedback(isFollowing: model.isFollowing)
             }
         }
+        .animation(.easeOut(duration: 0.2), value: model.isFollowKnown)
         .signInSheet(isPresented: $showsSignIn)
     }
 

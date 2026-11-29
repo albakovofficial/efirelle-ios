@@ -43,7 +43,7 @@ struct WatchView: View {
         .background(Palette.background)
         .navigationTitle(model.state.value?.channel.name ?? model.channel.name)
         .navigationBarTitleDisplayMode(.inline)
-        .toolbar(isImmersive ? .hidden : .visible, for: .navigationBar)
+        .toolbar(hidesNavigationBar ? .hidden : .visible, for: .navigationBar)
         .toolbar {
             // Канал не в эфире — закрыть стрелкой вниз.
             if model.stream == nil {
@@ -55,7 +55,8 @@ struct WatchView: View {
                 }
             }
         }
-        .statusBarHidden(isImmersive)
+        // Время и заряд видны всегда, кроме полного экрана.
+        .statusBarHidden(fullscreenLayout && model.stream != nil && !presenter.isMini)
         .persistentSystemOverlays(isFullscreen ? .hidden : .automatic)
         // Повернули iPhone — во весь экран и обратно; эфир свёрнут или открыт профиль — не трогаем.
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
@@ -66,6 +67,8 @@ struct WatchView: View {
             default: break
             }
         }
+        // Окно видео — у того, что сейчас на экране: экран эфира, профиль или мини-плеер над вкладками.
+        .onChange(of: videoPlace, initial: true) { _, place in playback.place = place }
         // Мини-плееру нужны эфир и пауза автора.
         .onChange(of: model.stream?.id, initial: true) { presenter.stream = model.stream }
         .onChange(of: model.isPaused, initial: true) { _, paused in presenter.isPaused = paused }
@@ -75,7 +78,6 @@ struct WatchView: View {
                     .navigationTitle(watch.channel.name)
                     .navigationBarTitleDisplayMode(.inline)
                     .toolbar(.visible, for: .navigationBar)
-                    .statusBarHidden(false)
             }
         }
         .task {
@@ -88,10 +90,14 @@ struct WatchView: View {
         }
     }
 
-    /// iPhone и идёт эфир: видео до самого верха, без панели навигации и строки состояния — как на Twitch.
-    private var isImmersive: Bool {
+    private var videoPlace: StreamPlayback.Place {
+        presenter.isMini ? .mini : showsProfile ? .profile : .stream
+    }
+
+    /// iPhone и идёт эфир: видео сразу под строкой состояния, без панели навигации — как на Twitch.
+    private var hidesNavigationBar: Bool {
         // Лёжа на больших iPhone ширина «regular» — полный экран всё равно без панелей.
-        // Свёрнут в мини-плеер — строка состояния снова нужна вкладкам.
+        // Свёрнут в мини-плеер — панель навигации снова у вкладок.
         (horizontalSizeClass != .regular || verticalSizeClass == .compact || isFullscreen) && model.stream != nil && !presenter.isMini
     }
 
@@ -143,8 +149,7 @@ struct WatchView: View {
                             .transition(.move(edge: .trailing))
                     }
                 }
-                // Чёрный фон уходит под вырез экрана, видео — сразу под ним.
-                .background(Color.black.ignoresSafeArea())
+                .background(Color.black)
                 // Автор и чат плавно растворяются и появляются вместе с поворотом экрана — без чёрного экрана.
                 if !fullscreenLayout {
                     VStack(spacing: 0) {
@@ -177,7 +182,6 @@ struct WatchView: View {
             isPaused: model.isPaused,
             chat: model.chat,
             playback: playback,
-            isCovered: showsProfile || presenter.isMini,
             cornerRadius: cornerRadius,
             isFullscreen: fullscreenLayout,
             landscapeChat: $landscapeChat,

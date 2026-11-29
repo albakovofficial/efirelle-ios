@@ -74,6 +74,38 @@ extension ChatMessage: Decodable {
     }
 }
 
+/// Закреплённое сообщение: что закреплено, кто закрепил (автор эфира или модератор) и до какого времени.
+struct ChatPin: Hashable, Sendable {
+    enum Role: String, Hashable, Sendable, Decodable {
+        case broadcaster
+        case moderator
+    }
+
+    struct PinnedBy: Hashable, Sendable, Decodable {
+        let name: String
+        let slug: String
+        let role: Role
+    }
+
+    let message: ChatMessage
+    let pinnedBy: PinnedBy
+    var pinnedAt: Date?
+    /// `nil` — до конца эфира.
+    var until: Date?
+}
+
+extension ChatPin: Decodable {
+    private enum CodingKeys: String, CodingKey { case message, pinnedBy, pinnedAt, until }
+
+    init(from decoder: any Decoder) throws {
+        let container = try decoder.container(keyedBy: CodingKeys.self)
+        message = try container.decode(ChatMessage.self, forKey: .message)
+        pinnedBy = try container.decode(PinnedBy.self, forKey: .pinnedBy)
+        pinnedAt = (try? container.decodeIfPresent(String.self, forKey: .pinnedAt)).flatMap(ISODate.parse)
+        until = (try? container.decodeIfPresent(String.self, forKey: .until)).flatMap(ISODate.parse)
+    }
+}
+
 /// Служебное событие — живёт только на экране.
 struct ChatEvent: Identifiable, Hashable, Sendable {
     let id: String

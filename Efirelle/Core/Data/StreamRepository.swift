@@ -40,6 +40,9 @@ protocol StreamRepository: Sendable {
 
     func report(message: ChatMessage.ID, reason: ReportReason) async throws
     func deleteMessage(_ message: ChatMessage.ID) async throws
+    /// Закрепить сообщение (автор эфира или модератор). `minutes == nil` — до конца эфира.
+    func pin(message: ChatMessage.ID, minutes: Int?) async throws -> ChatPin
+    func unpin(channel: Channel.ID) async throws
     func block(username: String) async throws
     func unblock(username: String) async throws
     func blockedUsers() async throws -> [BlockedUser]

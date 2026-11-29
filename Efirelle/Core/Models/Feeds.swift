@@ -49,6 +49,8 @@ struct ChannelWatch: Hashable, Sendable, Decodable {
     let recordings: [Recording]
     let clips: [Clip]
     let chatRules: ChatRules
+    /// Закреплённое сообщение чата.
+    var pinned: ChatPin? = nil
 }
 
 struct FollowState: Hashable, Sendable, Decodable {

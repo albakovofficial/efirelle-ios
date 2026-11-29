@@ -171,6 +171,15 @@ struct APIStreamRepository: StreamRepository {
         try await client.perform("DELETE", "/api/chat/messages/\(message)")
     }
 
+    func pin(message: ChatMessage.ID, minutes: Int?) async throws -> ChatPin {
+        let result: PinResult = try await client.send("PUT", "/api/chat/messages/\(message)/pin", body: PinBody(minutes: minutes))
+        return result.pin
+    }
+
+    func unpin(channel: Channel.ID) async throws {
+        try await client.perform("DELETE", "/api/channels/\(channel)/chat/pin")
+    }
+
     func block(username: String) async throws {
         try await client.perform("PUT", "/api/me/blocks/\(username)")
     }
@@ -342,6 +351,22 @@ private struct NullableBan: Encodable {
     func encode(to encoder: any Encoder) throws {
         var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(username, forKey: .username)
+        try container.encode(minutes, forKey: .minutes)
+    }
+}
+
+private struct PinResult: Decodable {
+    let pin: ChatPin
+}
+
+/// `minutes: null` — до конца эфира: поле уходит на сервер и пустым.
+private struct PinBody: Encodable {
+    let minutes: Int?
+
+    private enum CodingKeys: String, CodingKey { case minutes }
+
+    func encode(to encoder: any Encoder) throws {
+        var container = encoder.container(keyedBy: CodingKeys.self)
         try container.encode(minutes, forKey: .minutes)
     }
 }

@@ -37,6 +37,19 @@ struct APIDecodingTests {
         #expect(chat.avatarURL?.lastPathComponent == "mira.jpg")
         #expect(chat.sentAt == Date(timeIntervalSince1970: 1_795_860_000))
 
+        let pinned = """
+        {"type":"pinned","pin":{"message":{"kind":"message","id":"1","author":"Мира","authorSlug":"mira","authorId":"u1",
+         "initials":"МИ","avatarUrl":null,"tone":"mint","text":"привет","createdAt":"2026-11-28T10:00:00.000Z"},
+         "pinnedBy":{"name":"Мира","slug":"mira","role":"broadcaster"},"pinnedAt":"2026-11-28T10:00:00.000Z","until":null}}
+        """
+        guard case .pinned(let pin) = try JSONDecoder().decode(ChatServerEvent.self, from: Data(pinned.utf8)) else {
+            Issue.record("Ожидался закреп")
+            return
+        }
+        #expect(pin.pinnedBy.role == .broadcaster)
+        #expect(pin.until == nil)
+        #expect(pin.message.avatarURL == nil)
+
         let viewers = try JSONDecoder().decode(ChatServerEvent.self, from: Data(#"{"type":"viewers","count":4}"#.utf8))
         #expect(viewers == .viewers(4))
     }

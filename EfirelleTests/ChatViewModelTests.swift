@@ -31,6 +31,28 @@ struct ChatViewModelTests {
         #expect(isStillThere == false)
     }
 
+    @Test("Закреп: приходит событием, скрывается у себя, снимается вместе с удалённым сообщением")
+    func pinnedMessage() async {
+        let model = loadedModel()
+        let pin = ChatPin(message: anyMessage, pinnedBy: ChatPin.PinnedBy(name: "Лиза", slug: "liza", role: .moderator), pinnedAt: .now, until: nil)
+        model.apply(.pinned(pin))
+        #expect(model.visiblePin == pin)
+
+        model.hidePin()
+        #expect(model.visiblePin == nil)
+        let next = ChatPin(message: MockData.chat[1], pinnedBy: pin.pinnedBy, pinnedAt: .now, until: nil)
+        model.apply(.pinned(next))
+        #expect(model.visiblePin == next)
+
+        model.apply(.deleted(id: next.message.id))
+        #expect(model.pinned == nil)
+
+        await model.pin(anyMessage, minutes: 5, using: repository)
+        #expect(model.pinned?.message.id == anyMessage.id)
+        await model.unpin(using: repository)
+        #expect(model.pinned == nil)
+    }
+
     @Test("«Важное» показывает только автора эфира, модераторов и события")
     func importantScope() {
         let model = loadedModel()

@@ -158,6 +158,8 @@ struct StreamOverlay: View {
                     .opacity(layout.backdrop)
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
+                    // Сворачиваясь, тень гаснет сразу, а не вместе с пружиной экрана: иначе на миг почти чёрный экран.
+                    .animation(.easeOut(duration: 0.12), value: presenter.mode)
                 NavigationStack {
                     WatchView(channel: channel, preview: presenter.preview, playback: presenter.playback, presenter: presenter)
                         .appDestinations()

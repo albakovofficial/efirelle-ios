@@ -97,8 +97,8 @@ struct WatchView: View {
     /// iPhone и идёт эфир: видео сразу под строкой состояния, без панели навигации — как на Twitch.
     private var hidesNavigationBar: Bool {
         // Лёжа на больших iPhone ширина «regular» — полный экран всё равно без панелей.
-        // Свёрнут в мини-плеер — панель навигации снова у вкладок.
-        (horizontalSizeClass != .regular || verticalSizeClass == .compact || isFullscreen) && model.stream != nil && !presenter.isMini
+        // В мини-плеере не меняется: иначе при разворачивании панель исчезает и весь экран эфира с чатом вздрагивает.
+        (horizontalSizeClass != .regular || verticalSizeClass == .compact || isFullscreen) && model.stream != nil
     }
 
     @ViewBuilder

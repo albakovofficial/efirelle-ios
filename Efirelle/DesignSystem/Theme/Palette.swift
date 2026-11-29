@@ -30,6 +30,8 @@ enum Palette {
     static let authorLabelInk = Color(light: 0xC81E2B, dark: 0xFFB3B9)
     /// Модератор в чате: изумрудный щит перед ником.
     static let moderator = Color(hex: 0x12B76A)
+    static let moderatorInk = Color(light: 0x067647, dark: 0x6CE9A6)
+    static let moderatorTint = Color(light: 0xE7F8EF, dark: 0x12301F)
     static let glass = Color(light: 0xFFFFFF, dark: 0x1B1B22).opacity(0.86)
     /// Светлый блик на обложках.
     static let highlight = Color(light: 0xFFFFFF, dark: 0xFFFFFF, darkOpacity: 0.12).opacity(0.5)

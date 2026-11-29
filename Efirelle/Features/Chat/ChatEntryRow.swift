@@ -4,16 +4,22 @@ import UIKit
 /// Одна запись чата: сообщение участника (с ответом, эмодзи и упоминаниями) или событие канала (рейд).
 /// Долгое нажатие на чужое сообщение — ответ, жалоба, скрытие автора, а для автора эфира — удаление и запрет писать.
 struct ChatEntryRow: View {
-    /// Что зритель может сделать с сообщением. `nil` — ничего (своё сообщение или гость).
+    /// Что зритель может сделать с сообщением. `nil` — ничего (гость или своё сообщение у обычного зрителя).
     struct Actions {
+        /// Своё сообщение: ответить, пожаловаться и скрыть нельзя — только закрепить.
+        let isOwn: Bool
         let canDelete: Bool
         let canBan: Bool
+        /// Автор эфира или модератор.
+        let canPin: Bool
         let reply: () -> Void
         let report: (ReportReason) -> Void
         let hideAuthor: () -> Void
         let delete: () -> Void
         /// Минуты запрета; `nil` — навсегда.
         let ban: (Int?) -> Void
+        /// Минуты закрепа; `nil` — до конца эфира.
+        let pin: (Int?) -> Void
     }
 
     let entry: ChatEntry
@@ -114,20 +120,33 @@ struct ChatEntryRow: View {
 
     @ViewBuilder
     private func menu(for message: ChatMessage, actions: Actions) -> some View {
-        Button(action: actions.reply) {
-            Label("Ответить", systemImage: "arrowshape.turn.up.left")
-        }
-        Menu {
-            ForEach(ReportReason.allCases) { reason in
-                Button(reason.title) { actions.report(reason) }
+        if !actions.isOwn {
+            Button(action: actions.reply) {
+                Label("Ответить", systemImage: "arrowshape.turn.up.left")
             }
-        } label: {
-            Label("Пожаловаться", systemImage: "flag")
         }
-        Button {
-            actions.hideAuthor()
-        } label: {
-            Label("Скрыть все сообщения \(message.author)", systemImage: "eye.slash")
+        if actions.canPin {
+            Menu {
+                Button("На 5 минут") { actions.pin(5) }
+                Button("На 30 минут") { actions.pin(30) }
+                Button("До конца эфира") { actions.pin(nil) }
+            } label: {
+                Label("Закрепить", systemImage: "pin")
+            }
+        }
+        if !actions.isOwn {
+            Menu {
+                ForEach(ReportReason.allCases) { reason in
+                    Button(reason.title) { actions.report(reason) }
+                }
+            } label: {
+                Label("Пожаловаться", systemImage: "flag")
+            }
+            Button {
+                actions.hideAuthor()
+            } label: {
+                Label("Скрыть все сообщения \(message.author)", systemImage: "eye.slash")
+            }
         }
         if actions.canDelete {
             Button(role: .destructive, action: actions.delete) {
@@ -146,7 +165,7 @@ struct ChatEntryRow: View {
 }
 
 /// Значок роли перед ником: цветной квадратик с белой иконкой.
-private struct RoleIcon: View {
+struct RoleIcon: View {
     let systemImage: String
     let color: Color
 

@@ -27,6 +27,8 @@ final class ChatViewModel {
 
     let channelID: Channel.ID
     private(set) var entries: [ChatEntry] = []
+    /// Меняется, когда лента загружена заново целиком: список строится сразу с последних сообщений, без прокрутки на глазах.
+    private(set) var historyID = UUID()
     private(set) var prediction: Prediction?
     private(set) var predictionTimeLeft: Duration = .zero
     /// Зритель — автор этого канала: может удалять сообщения и запрещать писать.
@@ -40,6 +42,10 @@ final class ChatViewModel {
     var draft = ""
     /// Сообщение, на которое отвечает зритель; `nil` — обычное сообщение.
     var replyTarget: ChatMessage?
+    /// Закреплённое сообщение канала.
+    private(set) var pinned: ChatPin?
+    /// Закреп, который зритель скрыл у себя («Скрыть»); новый закреп снова виден.
+    private var hiddenPin: ChatPin?
     /// Эмодзи канала и их картинки, уже уменьшенные под строку текста.
     private(set) var emotes: [Emote] = []
     private(set) var emoteImages: [String: UIImage] = [:]
@@ -55,6 +61,11 @@ final class ChatViewModel {
         }
     }
 
+    /// Закреп, если зритель его не скрыл.
+    var visiblePin: ChatPin? {
+        pinned == hiddenPin ? nil : pinned
+    }
+
     var canSend: Bool {
         !isSending && !draft.isBlank
     }
@@ -64,8 +75,10 @@ final class ChatViewModel {
     }
 
     /// Новые данные экрана: история, прогноз, права зрителя.
-    func reset(messages: [ChatMessage], prediction: Prediction?, isOwner: Bool, emotes: [Emote] = [], rules: ChatRules = .none) {
+    func reset(messages: [ChatMessage], prediction: Prediction?, isOwner: Bool, emotes: [Emote] = [], rules: ChatRules = .none, pinned: ChatPin? = nil) {
         entries = messages.map(ChatEntry.message)
+        self.pinned = pinned
+        historyID = UUID()
         self.emotes = emotes
         self.isOwner = isOwner
         self.rules = rules
@@ -83,6 +96,11 @@ final class ChatViewModel {
             }
         case .deleted(let id):
             entries.removeAll { $0.id == id }
+            if pinned?.message.id == id { pinned = nil }
+        case .pinned(let pin):
+            pinned = pin
+        case .unpinned:
+            pinned = nil
         case .prediction(let incoming):
             update(incoming)
         case .raid(let target, let targetName):
@@ -153,6 +171,40 @@ final class ChatViewModel {
             success: minutes.map { "\(message.author) не сможет писать \($0) минут" } ?? "\(message.author) больше не сможет писать в вашем чате"
         )
         if done { removeMessages(by: message.authorId) }
+    }
+
+    /// Закрепить сообщение (автор эфира или модератор). `minutes == nil` — до конца эфира.
+    func pin(_ message: ChatMessage, minutes: Int?, using repository: any StreamRepository) async {
+        do {
+            pinned = try await repository.pin(message: message.id, minutes: minutes)
+            notice = minutes.map { "Сообщение закреплено на \($0) минут" } ?? "Сообщение закреплено до конца эфира"
+        } catch {
+            notice = error.localizedDescription
+        }
+    }
+
+    func unpin(using repository: any StreamRepository) async {
+        let done = await perform({ try await repository.unpin(channel: channelID) }, success: "Сообщение откреплено")
+        if done { pinned = nil }
+    }
+
+    /// Скрыть закреп только у себя.
+    func hidePin() {
+        hiddenPin = pinned
+    }
+
+    /// Закреп на время: когда срок вышел, он исчезает сам (сервер его уже не отдаёт).
+    func runPinExpiry() async {
+        guard let pin = pinned, let until = pin.until else { return }
+        let delay = until.timeIntervalSinceNow
+        if delay > 0 {
+            do {
+                try await Task.sleep(for: .seconds(delay))
+            } catch {
+                return
+            }
+        }
+        if pinned == pin { pinned = nil }
     }
 
     /// Голос принимается один раз и только пока прогноз открыт.

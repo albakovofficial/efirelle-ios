@@ -13,10 +13,13 @@ enum ChatServerEvent: Sendable, Equatable, Decodable {
     case paused(Bool)
     /// Автор поменял правила чата.
     case rules(ChatRules)
+    /// Автор или модератор закрепил сообщение (или заменил закреплённое).
+    case pinned(ChatPin)
+    case unpinned
     case error(String)
 
     private enum CodingKeys: String, CodingKey {
-        case type, message, id, count, live, prediction, moment, target, targetName, rules, paused
+        case type, message, id, count, live, prediction, moment, target, targetName, rules, paused, pin
     }
 
     init(from decoder: any Decoder) throws {
@@ -35,6 +38,8 @@ enum ChatServerEvent: Sendable, Equatable, Decodable {
             )
         case "paused": self = .paused(try container.decode(Bool.self, forKey: .paused))
         case "rules": self = .rules(try container.decode(ChatRules.self, forKey: .rules))
+        case "pinned": self = .pinned(try container.decode(ChatPin.self, forKey: .pin))
+        case "unpinned": self = .unpinned
         case "error": self = .error(try container.decode(String.self, forKey: .message))
         case let other:
             throw DecodingError.dataCorruptedError(forKey: .type, in: container, debugDescription: "Неизвестное событие \(other)")

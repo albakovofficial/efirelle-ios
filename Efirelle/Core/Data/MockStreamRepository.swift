@@ -90,6 +90,16 @@ struct MockStreamRepository: StreamRepository {
 
     func report(message: ChatMessage.ID, reason: ReportReason) async throws { try await respond(()) }
     func deleteMessage(_ message: ChatMessage.ID) async throws { try await respond(()) }
+    func pin(message: ChatMessage.ID, minutes: Int?) async throws -> ChatPin {
+        let pinned = MockData.chat.first { $0.id == message } ?? MockData.chat[0]
+        return try await respond(ChatPin(
+            message: pinned,
+            pinnedBy: ChatPin.PinnedBy(name: "Тимур Север", slug: "timur", role: .broadcaster),
+            pinnedAt: .now,
+            until: minutes.map { Date.now.addingTimeInterval(Double($0) * 60) }
+        ))
+    }
+    func unpin(channel: Channel.ID) async throws { try await respond(()) }
     func block(username: String) async throws { try await respond(()) }
     func unblock(username: String) async throws { try await respond(()) }
     func blockedUsers() async throws -> [BlockedUser] { try await respond([]) }

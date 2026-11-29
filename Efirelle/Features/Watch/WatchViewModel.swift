@@ -54,7 +54,7 @@ final class WatchViewModel {
             isFollowing = watch.isFollowing
             isFollowKnown = true
             followers = watch.channel.followers
-            chat.reset(messages: watch.chat, prediction: watch.prediction, isOwner: watch.isOwner, emotes: watch.emotes, rules: watch.chatRules)
+            chat.reset(messages: watch.chat, prediction: watch.prediction, isOwner: watch.isOwner, emotes: watch.emotes, rules: watch.chatRules, pinned: watch.pinned)
         }
     }
 

@@ -212,7 +212,8 @@ private struct OverlayFrame<Content: View>: View, Animatable {
     let mini: CGRect
     @ViewBuilder let content: () -> Content
 
-    var animatableData: AnimatablePair<CGFloat, CGFloat> {
+    /// Только два числа — их можно читать и вне главного потока (анимации SwiftUI так и делают).
+    nonisolated var animatableData: AnimatablePair<CGFloat, CGFloat> {
         get { AnimatablePair(appearance, collapse) }
         set {
             appearance = newValue.first

@@ -137,7 +137,7 @@ struct FeedAutoplayTests {
         let sd = LiveStream.Quality(label: "480p", url: URL(string: "https://efirelle.test/hls/variants/a/480/index.m3u8")!)
         let player = AVPlayer(url: sd.url)
         let playback = StreamPlayback()
-        playback.adopt(player, url: sd.url)
+        playback.adopt(player, url: sd.url, view: nil, poster: nil)
         playback.configure(qualities: [source, sd], fallback: source.url, title: "Эфир", artist: "Канал")
         #expect(playback.player === player)
         #expect(playback.selection == .auto)

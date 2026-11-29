@@ -27,11 +27,16 @@ struct RootView: View {
         .safeAreaInset(edge: .bottom, spacing: 0) {
             VStack(spacing: Spacing.xs) {
                 // Свёрнутый эфир — над нижней панелью; ленты прокручиваются над ним.
+                // Появляется, когда экран эфира уже сжался на его место; исчезает сразу — эфир растёт из него.
                 if streams.isMini, let stream = streams.stream {
                     FloatingMiniPlayer(presenter: streams, stream: stream)
-                        .transition(.move(edge: .bottom).combined(with: .scale(scale: 0.92, anchor: .bottom)).combined(with: .opacity))
+                        .transition(.asymmetric(
+                            insertion: .opacity.animation(.easeOut(duration: 0.14).delay(0.28)),
+                            removal: .opacity.animation(.easeIn(duration: 0.08))
+                        ))
                 }
                 AppTabBar(selection: $tab, broadcast: launcher.session, ownLive: ownLive, onGoLive: goLive)
+                    .onGeometryChange(for: CGFloat.self) { $0.frame(in: .global).minY } action: { streams.dockTop = $0 }
             }
         }
         .overlay {

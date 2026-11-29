@@ -70,7 +70,7 @@ private struct SearchResultsView: View {
                     if !results.channels.isEmpty {
                         Section("Каналы") {
                             ForEach(results.channels) { status in
-                                ChannelLink(channel: status.channel) { ChannelStatusRow(status: status) }
+                                ChannelLink(channel: status.channel, stream: status.stream) { ChannelStatusRow(status: status) }
                                     .simultaneousGesture(TapGesture().onEnded(onOpen))
                             }
                         }

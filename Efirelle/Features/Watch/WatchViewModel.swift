@@ -20,9 +20,20 @@ final class WatchViewModel {
     private(set) var followers = 0
     private(set) var isUpdatingFollow = false
 
-    init(channel: Channel) {
+    /// `preview` — эфир из карточки: экран сразу показывает видео, остальное (чат, описание, записи) догружается.
+    init(channel: Channel, preview: LiveStream? = nil) {
         self.channel = channel
         chat = ChatViewModel(channelID: channel.id)
+        if let preview {
+            state = .loaded(ChannelWatch(
+                channel: preview.channel, stream: preview, isFollowing: false, isOwner: false, markers: [], prediction: nil,
+                chat: [], about: ChannelAbout(description: "", links: []), emotes: [], schedule: [], recordings: [], clips: [],
+                chatRules: .none
+            ))
+            viewers = preview.viewers
+            isPaused = preview.paused
+            followers = preview.channel.followers
+        }
     }
 
     var stream: LiveStream? { state.value?.stream }

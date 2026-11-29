@@ -20,8 +20,12 @@ final class StreamPresenter {
     var appearance: CGFloat = 0
     /// Насколько экран эфира утянули вниз пальцем.
     var drag: CGFloat = 0
-    /// Эфир канала (для мини-плеера) — сообщает экран эфира, когда загрузился.
+    /// Эфир канала (для мини-плеера): сразу из карточки, потом — свежий с экрана эфира.
     var stream: LiveStream?
+    /// Эфир из карточки, с которой открыли: экран эфира показывает видео сразу, без заглушки.
+    private(set) var preview: LiveStream?
+    /// Верх нижней панели (координаты экрана): над ней мини-плеер, в него и сжимается эфир.
+    var dockTop: CGFloat?
     /// Автор на паузе — в мини-плеере «Автор скоро вернётся».
     var isPaused = false
 
@@ -33,7 +37,7 @@ final class StreamPresenter {
     private static let spring = Animation.spring(duration: 0.48, bounce: 0.12)
 
     /// Открыть канал поверх вкладок; тот же канал уже открыт (в мини-плеере) — просто развернуть.
-    func open(_ channel: Channel, from source: CGRect? = nil) {
+    func open(_ channel: Channel, stream: LiveStream? = nil, from source: CGRect? = nil) {
         if self.channel?.id == channel.id {
             expand()
             return
@@ -41,8 +45,9 @@ final class StreamPresenter {
         // Открыли другой эфир — прежний (например, из мини-плеера) замолкает.
         if self.channel != nil { playback.stopIfNotInPictureInPicture() }
         playback = StreamPlayback()
-        stream = nil
-        isPaused = false
+        preview = stream
+        self.stream = stream
+        isPaused = stream?.paused ?? false
         mode = .expanded
         drag = 0
         appearance = 0
@@ -98,6 +103,8 @@ final class StreamPresenter {
 /// Ссылка на канал: открывает эфир поверх вкладок, вырастая из этой карточки.
 struct ChannelLink<Label: View>: View {
     let channel: Channel
+    /// Эфир этой карточки, если идёт: экран эфира покажет видео сразу.
+    var stream: LiveStream?
     @ViewBuilder let label: () -> Label
 
     @Environment(StreamPresenter.self) private var presenter: StreamPresenter?
@@ -105,7 +112,7 @@ struct ChannelLink<Label: View>: View {
 
     var body: some View {
         Button {
-            presenter?.open(channel, from: frame)
+            presenter?.open(channel, stream: stream, from: frame)
         } label: {
             label()
         }
@@ -132,7 +139,7 @@ struct StreamOverlay: View {
                     .ignoresSafeArea()
                     .allowsHitTesting(false)
                 NavigationStack {
-                    WatchView(channel: channel, playback: presenter.playback, presenter: presenter)
+                    WatchView(channel: channel, preview: presenter.preview, playback: presenter.playback, presenter: presenter)
                         .appDestinations()
                 }
                 .mask(alignment: .topLeading) {
@@ -143,7 +150,11 @@ struct StreamOverlay: View {
                 .scaleEffect(layout.scale, anchor: .topLeading)
                 .offset(x: layout.x, y: layout.y)
                 .ignoresSafeArea(.container)
-                .opacity(presenter.mode == .mini ? 0 : 1)
+                // Сворачиваясь, экран сжимается прямо в мини-плеер и только в конце уступает ему место;
+                // разворачиваясь — сразу виден.
+                .animation(.easeOut(duration: 0.14).delay(presenter.mode == .mini ? 0.3 : 0)) { content in
+                    content.opacity(presenter.mode == .mini ? 0 : 1)
+                }
                 .allowsHitTesting(presenter.mode == .expanded)
             }
         }
@@ -163,24 +174,44 @@ private struct OverlayLayout {
     let backdrop: Double
 
     init(presenter: StreamPresenter, size: CGSize, safeTop: CGFloat) {
-        let p = presenter.appearance
         let width = max(size.width, 1)
+        let drag = max(0, presenter.drag)
+        if presenter.mode == .mini {
+            // Свёрнут: видео ровно на месте мини-плеера над нижней панелью.
+            let target = Self.miniFrame(width: width, height: size.height, dockTop: presenter.dockTop)
+            let miniScale = target.width / width
+            scale = miniScale
+            x = target.minX
+            y = target.minY - safeTop * miniScale
+            visibleTop = safeTop
+            visibleHeight = target.height / miniScale
+            corner = Radius.l / miniScale
+            backdrop = 0
+            return
+        }
+        let p = presenter.appearance
         // Откуда растём: карточка, а если её нет — полоса видео внизу экрана.
         let source = presenter.source ?? CGRect(x: 0, y: size.height, width: width, height: width * 9 / 16)
         let startScale = source.width / width
         // Вниз за пальцем: экран чуть уменьшается, как на Twitch.
-        let drag = max(0, presenter.drag)
         let dragScale = 1 - min(drag, 500) / 500 * 0.18
         let grownScale = lerp(startScale, 1, p)
         scale = grownScale * dragScale
         x = lerp(source.minX, 0, p) + width * grownScale * (1 - dragScale) / 2
-        let miniDrop = presenter.mode == .mini ? size.height : 0
-        y = lerp(source.minY - safeTop * startScale, 0, p) + drag + miniDrop
+        y = lerp(source.minY - safeTop * startScale, 0, p) + drag
         visibleTop = lerp(safeTop, 0, p)
         visibleHeight = lerp(source.height / startScale, size.height, p)
         corner = lerp(Radius.m / startScale, 0, p) + (drag > 0 ? 28 : 0)
         let fade = 1 - min(drag, 600) / 600
-        backdrop = presenter.mode == .mini ? 0 : Double(p * fade * 0.9)
+        backdrop = Double(p * fade * 0.9)
+    }
+
+    /// Где мини-плеер: во всю ширину с отступами, над нижней панелью (`FloatingMiniPlayer`).
+    static func miniFrame(width: CGFloat, height: CGFloat, dockTop: CGFloat?) -> CGRect {
+        let miniWidth = width - Spacing.s * 2
+        let miniHeight = miniWidth * 9 / 16
+        let bottom = (dockTop ?? height - 96) - Spacing.xs
+        return CGRect(x: Spacing.s, y: bottom - miniHeight, width: miniWidth, height: miniHeight)
     }
 }
 

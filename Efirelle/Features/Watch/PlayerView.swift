@@ -16,8 +16,9 @@ struct PlayerView: View {
     var chat: ChatViewModel?
     /// Один плеер на экран эфира и мини-плеер в профиле канала.
     let playback: StreamPlayback
-    /// Ушли в профиль канала — эфир продолжается в мини-плеере, а не останавливается.
-    var keepsPlaying = false
+    /// Плеер сейчас не на экране (открыт профиль, полный экран или мини-плеер): эфир идёт там,
+    /// картинка в картинке привязывается к видимому видео, а поворот iPhone здесь не срабатывает.
+    var isCovered = false
     /// Скругление углов: на iPhone видео во всю ширину без скругления, на iPad — карточкой.
     var cornerRadius: CGFloat = 0
     /// «Свернуть» (стрелка вниз слева сверху) — назад к списку.
@@ -50,7 +51,7 @@ struct PlayerView: View {
         isPaused: Bool = false,
         chat: ChatViewModel? = nil,
         playback: StreamPlayback,
-        keepsPlaying: Bool = false,
+        isCovered: Bool = false,
         cornerRadius: CGFloat = 0,
         onCollapse: (() -> Void)? = nil,
         onFullscreen: (() -> Void)? = nil,
@@ -62,7 +63,7 @@ struct PlayerView: View {
         self.isPaused = isPaused
         self.chat = chat
         self.playback = playback
-        self.keepsPlaying = keepsPlaying
+        self.isCovered = isCovered
         self.cornerRadius = cornerRadius
         self.onCollapse = onCollapse
         self.onFullscreen = onFullscreen
@@ -75,7 +76,7 @@ struct PlayerView: View {
         ZStack {
             Color.black
             // Картинка в картинке привязывается к видимому видео: свёрнутый экран уступает мини-плееру.
-            VideoSurface(playback: playback, tone: stream.tone, hasVideo: stream.playbackURL != nil && !playback.isAudioOnly, isActive: !showsFullscreen && !keepsPlaying)
+            VideoSurface(playback: playback, tone: stream.tone, hasVideo: stream.playbackURL != nil && !playback.isAudioOnly, isActive: !showsFullscreen && !isCovered)
             if isPaused {
                 PausedOverlay()
             } else if playback.isAudioOnly {
@@ -112,13 +113,11 @@ struct PlayerView: View {
             playback.setAuthorAway(paused)
         }
         // Вернулись из профиля, где мини-плеер закрыли крестиком, — эфир продолжается с живого края.
+        // Останавливает эфир только его закрытие (StreamPresenter): поворот и профиль плеер не трогают.
         .onAppear { playback.resume() }
-        .onDisappear {
-            if !showsFullscreen, !keepsPlaying { playback.stopIfNotInPictureInPicture() }
-        }
         // Повернули iPhone горизонтально — сразу полный экран.
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
-            if UIDevice.current.userInterfaceIdiom == .phone, UIDevice.current.orientation.isLandscape, !keepsPlaying { enterFullscreen() }
+            if UIDevice.current.userInterfaceIdiom == .phone, UIDevice.current.orientation.isLandscape, !isCovered { enterFullscreen() }
         }
         .fullScreenCover(isPresented: $showsFullscreen) {
             FullscreenPlayerView(

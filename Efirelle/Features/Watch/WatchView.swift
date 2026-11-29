@@ -17,8 +17,8 @@ struct WatchView: View {
 
     private let sideChatWidth: CGFloat = 380
 
-    init(channel: Channel, playback: StreamPlayback, presenter: StreamPresenter) {
-        _model = State(initialValue: WatchViewModel(channel: channel))
+    init(channel: Channel, preview: LiveStream? = nil, playback: StreamPlayback, presenter: StreamPresenter) {
+        _model = State(initialValue: WatchViewModel(channel: channel, preview: preview))
         _playback = State(initialValue: playback)
         self.presenter = presenter
     }
@@ -126,7 +126,7 @@ struct WatchView: View {
             isPaused: model.isPaused,
             chat: model.chat,
             playback: playback,
-            keepsPlaying: showsProfile || isFullscreen || presenter.isMini,
+            isCovered: showsProfile || isFullscreen || presenter.isMini,
             cornerRadius: cornerRadius,
             onCollapse: collapse,
             onFullscreen: fullscreen,

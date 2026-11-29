@@ -19,7 +19,7 @@ struct CategoryView: View {
                 ScrollView {
                     LazyVStack(spacing: Spacing.l) {
                         ForEach(content.streams) { stream in
-                            ChannelLink(channel: stream.channel) { StreamCardView(stream: stream) }
+                            ChannelLink(channel: stream.channel, stream: stream) { StreamCardView(stream: stream) }
                                 .buttonStyle(.plain)
                         }
                     }

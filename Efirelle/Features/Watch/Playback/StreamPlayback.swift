@@ -1,6 +1,5 @@
 import AVFoundation
 import AVKit
-import CoreImage
 import MediaPlayer
 import Observation
 import UIKit
@@ -29,6 +28,9 @@ final class StreamPlayback {
     /// Автор пропал (свернул приложение, звонок, нет сети): последний кадр поверх видео, пока поток не вернётся, —
     /// у зрителя замершая картинка, а не чёрный экран, и при переподключении она не мигает.
     private(set) var frozenFrame: UIImage?
+    /// Последний известный кадр (из превью ленты или снятый при сворачивании): под слоем видео,
+    /// пока тот не получил свой кадр.
+    private(set) var poster: UIImage?
 
     var isPictureInPictureSupported: Bool { AVPictureInPictureController.isPictureInPictureSupported() }
 
@@ -54,13 +56,14 @@ final class StreamPlayback {
     @ObservationIgnored private var artist = ""
     @ObservationIgnored private var isConfigured = false
     @ObservationIgnored private var isAuthorAway = false
-    /// Откуда берём последний кадр; у каждого потока свой.
-    @ObservationIgnored private var frameOutput: AVPlayerItemVideoOutput?
+    /// Снимок последнего кадра; у каждого потока свой.
+    @ObservationIgnored private var grabber: FrameGrabber?
     @ObservationIgnored private var unfreezeTask: Task<Void, Never>?
 
     /// Плеер превью из ленты: эфир продолжается с той же секунды, только со звуком.
-    func adopt(_ player: AVPlayer, url: URL) {
+    func adopt(_ player: AVPlayer, url: URL, poster: UIImage? = nil) {
         guard !isConfigured else { return }
+        self.poster = poster
         self.player.pause()
         self.player = player
         self.url = url
@@ -68,7 +71,7 @@ final class StreamPlayback {
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         player.isMuted = isMuted
         player.preventsDisplaySleepDuringVideoPlayback = true
-        attachFrameOutput(to: player.currentItem)
+        grabber = FrameGrabber(item: player.currentItem)
         if isPlaying { player.play() }
     }
 
@@ -127,7 +130,7 @@ final class StreamPlayback {
         // Звук эфира слышен и при выключенном беззвучном режиме, и в картинке в картинке, и в фоне.
         try? AVAudioSession.sharedInstance().setCategory(.playback, mode: .moviePlayback)
         let item = url.map { AVPlayerItem(url: $0) }
-        attachFrameOutput(to: item)
+        grabber = FrameGrabber(item: item)
         player.replaceCurrentItem(with: item)
         player.isMuted = isMuted
         if isPlaying, !isAuthorAway { player.play() }
@@ -229,22 +232,14 @@ final class StreamPlayback {
         }
     }
 
-    private func attachFrameOutput(to item: AVPlayerItem?) {
-        guard let item else { return }
-        let output = AVPlayerItemVideoOutput(pixelBufferAttributes: [kCVPixelBufferPixelFormatTypeKey as String: kCVPixelFormatType_32BGRA])
-        item.add(output)
-        frameOutput = output
-    }
-
     /// Кадр, который сейчас на экране; нет — значит, и показывать нечего (слой и так держит последний кадр на паузе).
     private func lastFrame() -> UIImage? {
-        guard let item = player.currentItem, let output = frameOutput else { return nil }
-        let now = output.itemTime(forHostTime: CACurrentMediaTime())
-        guard let buffer = output.copyPixelBuffer(forItemTime: now, itemTimeForDisplay: nil)
-            ?? output.copyPixelBuffer(forItemTime: item.currentTime(), itemTimeForDisplay: nil) else { return nil }
-        let image = CIImage(cvPixelBuffer: buffer)
-        guard let cgImage = CIContext().createCGImage(image, from: image.extent) else { return nil }
-        return UIImage(cgImage: cgImage)
+        grabber?.snapshot()
+    }
+
+    /// Запомнить текущий кадр: новый слой видео (мини-плеер) до первого своего кадра покажет его.
+    func capturePoster() {
+        if let frame = lastFrame() { poster = frame }
     }
 
     /// Тот же адрес заново — когда поток перезапустился (автор вернулся после паузы).

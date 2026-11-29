@@ -37,6 +37,8 @@ final class FeedAutoplay {
     @ObservationIgnored private var cards: [LiveStream.ID: FeedCardInfo] = [:]
     @ObservationIgnored private var viewportHeight: CGFloat = 0
     @ObservationIgnored private var timeObserver: Any?
+    /// Снимок кадра играющего превью — экран эфира покажет его, пока не придёт свой кадр.
+    @ObservationIgnored private var grabber: FrameGrabber?
 
     var isAllowed: Bool { isVisible && mode.allows(conditions) }
 
@@ -57,7 +59,7 @@ final class FeedAutoplay {
     /// экрану эфира. Если его эфир не открыли — `PreviewHandoff` сам остановит плеер через пару секунд.
     func park() {
         if let id = activeID, let player, let url = (player.currentItem?.asset as? AVURLAsset)?.url {
-            PreviewHandoff.shared.put(streamID: id, player: player, url: url)
+            PreviewHandoff.shared.put(streamID: id, player: player, url: url, frame: isReady ? grabber?.snapshot() : nil)
         } else {
             player?.pause()
         }
@@ -89,7 +91,9 @@ final class FeedAutoplay {
 
     private func start(_ url: URL) {
         Self.configureAudio(muted: isMuted)
-        let player = AVPlayer(url: url)
+        let item = AVPlayerItem(url: url)
+        grabber = FrameGrabber(item: item)
+        let player = AVPlayer(playerItem: item)
         player.isMuted = isMuted
         player.preventsDisplaySleepDuringVideoPlayback = false
         // Готовность — по первым долям секунды воспроизведения: тогда кадр уже есть на слое.
@@ -106,6 +110,7 @@ final class FeedAutoplay {
     private func detachPlayer() {
         if let timeObserver, let player { player.removeTimeObserver(timeObserver) }
         timeObserver = nil
+        grabber = nil
         player = nil
         isReady = false
     }
@@ -160,11 +165,11 @@ final class PreviewHandoff {
     /// Сколько ждём, что экран эфира заберёт плеер; потом он останавливается.
     static let timeout: Duration = .seconds(3)
 
-    private var pending: (streamID: LiveStream.ID, player: AVPlayer, url: URL)?
+    private var pending: (streamID: LiveStream.ID, player: AVPlayer, url: URL, frame: UIImage?)?
 
-    func put(streamID: LiveStream.ID, player: AVPlayer, url: URL) {
+    func put(streamID: LiveStream.ID, player: AVPlayer, url: URL, frame: UIImage?) {
         pending?.player.pause()
-        pending = (streamID, player, url)
+        pending = (streamID, player, url, frame)
         Task { [weak self] in
             try? await Task.sleep(for: Self.timeout)
             guard let self, let pending = self.pending, pending.player === player else { return }
@@ -175,14 +180,14 @@ final class PreviewHandoff {
 
     /// Плеер для этого эфира, если его только что оставила лента; второй раз не отдаётся.
     /// Чужой плеер (открыли другой эфир) сразу останавливается.
-    func take(streamID: LiveStream.ID) -> (player: AVPlayer, url: URL)? {
+    func take(streamID: LiveStream.ID) -> (player: AVPlayer, url: URL, frame: UIImage?)? {
         guard let pending else { return nil }
         self.pending = nil
         guard pending.streamID == streamID else {
             pending.player.pause()
             return nil
         }
-        return (pending.player, pending.url)
+        return (pending.player, pending.url, pending.frame)
     }
 }
 

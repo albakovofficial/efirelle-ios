@@ -45,6 +45,11 @@ final class StreamPresenter {
         // Открыли другой эфир — прежний (например, из мини-плеера) замолкает.
         if self.channel != nil { playback.stopIfNotInPictureInPicture() }
         playback = StreamPlayback()
+        // Эфир играл в ленте — забираем тот же плеер и его текущий кадр до первого кадра анимации:
+        // видео продолжается с той же секунды, без старой обложки между ними.
+        if let stream, let handoff = PreviewHandoff.shared.take(streamID: stream.id) {
+            playback.adopt(handoff.player, url: handoff.url, poster: handoff.frame)
+        }
         preview = stream
         self.stream = stream
         isPaused = stream?.paused ?? false
@@ -66,6 +71,8 @@ final class StreamPresenter {
             close()
             return
         }
+        // Мини-плеер покажет этот кадр, пока его слой видео не получит свой.
+        playback.capturePoster()
         withAnimation(Self.spring) {
             mode = .mini
             drag = 0
@@ -108,10 +115,13 @@ struct ChannelLink<Label: View>: View {
     @ViewBuilder let label: () -> Label
 
     @Environment(StreamPresenter.self) private var presenter: StreamPresenter?
+    /// Карточка в ленте: её играющее превью сразу переходит экрану эфира.
+    @Environment(\.feedAutoplay) private var autoplay
     @State private var frame: CGRect = .zero
 
     var body: some View {
         Button {
+            autoplay?.park()
             presenter?.open(channel, stream: stream, from: frame)
         } label: {
             label()
@@ -142,11 +152,7 @@ struct StreamOverlay: View {
                     WatchView(channel: channel, preview: presenter.preview, playback: presenter.playback, presenter: presenter)
                         .appDestinations()
                 }
-                .mask(alignment: .topLeading) {
-                    RoundedRectangle(cornerRadius: layout.corner, style: .continuous)
-                        .frame(width: size.width, height: layout.visibleHeight)
-                        .offset(y: layout.visibleTop)
-                }
+                .clipShape(RevealShape(top: layout.visibleTop, height: layout.visibleHeight, corner: layout.corner))
                 .scaleEffect(layout.scale, anchor: .topLeading)
                 .offset(x: layout.x, y: layout.y)
                 .ignoresSafeArea(.container)
@@ -212,6 +218,27 @@ private struct OverlayLayout {
         let miniHeight = miniWidth * 9 / 16
         let bottom = (dockTop ?? height - 96) - Spacing.xs
         return CGRect(x: Spacing.s, y: bottom - miniHeight, width: miniWidth, height: miniHeight)
+    }
+}
+
+/// Видимая часть экрана эфира, пока он растёт из карточки или сжимается в мини-плеер: только видео,
+/// без автора и чата под ним. Фигура (а не маска-вью) — дешевле для анимации.
+private struct RevealShape: Shape {
+    var top: CGFloat
+    var height: CGFloat
+    var corner: CGFloat
+
+    var animatableData: AnimatablePair<CGFloat, AnimatablePair<CGFloat, CGFloat>> {
+        get { AnimatablePair(top, AnimatablePair(height, corner)) }
+        set {
+            top = newValue.first
+            height = newValue.second.first
+            corner = newValue.second.second
+        }
+    }
+
+    func path(in rect: CGRect) -> Path {
+        Path(roundedRect: CGRect(x: rect.minX, y: rect.minY + top, width: rect.width, height: height), cornerRadius: corner, style: .continuous)
     }
 }
 

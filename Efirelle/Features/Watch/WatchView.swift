@@ -24,8 +24,12 @@ struct WatchView: View {
 
     private let sideChatWidth: CGFloat = 380
 
+    /// Открыли из карточки (видео уже есть) — данные канала и чат грузим после анимации, чтобы она не дёргалась.
+    private let loadsAfterAnimation: Bool
+
     init(channel: Channel, preview: LiveStream? = nil, playback: StreamPlayback, presenter: StreamPresenter) {
         _model = State(initialValue: WatchViewModel(channel: channel, preview: preview))
+        loadsAfterAnimation = preview != nil
         _playback = State(initialValue: playback)
         self.presenter = presenter
     }
@@ -76,8 +80,14 @@ struct WatchView: View {
                     .statusBarHidden(false)
             }
         }
-        .task { await model.load(from: repository) }
-        .task { await model.listen(to: repository) }
+        .task {
+            if loadsAfterAnimation { try? await Task.sleep(for: .milliseconds(500)) }
+            await model.load(from: repository)
+        }
+        .task {
+            if loadsAfterAnimation { try? await Task.sleep(for: .milliseconds(500)) }
+            await model.listen(to: repository)
+        }
     }
 
     /// iPhone и идёт эфир: видео до самого верха, без панели навигации и строки состояния — как на Twitch.

@@ -14,7 +14,13 @@ struct VideoSurface: View {
         ZStack {
             if stream.playbackURL != nil, !playback.isAudioOnly {
                 Color.black
-                CachedImage(url: stream.thumbnailURL, key: stream.id, contentMode: .fit)
+                // Пока слой без кадра: последний кадр этого видео (из превью или перед сворачиванием),
+                // а если его нет — свежая обложка с сервера.
+                if let poster = playback.poster {
+                    Image(uiImage: poster).resizable().aspectRatio(contentMode: .fit)
+                } else {
+                    CachedImage(url: stream.thumbnailURL, key: stream.id, contentMode: .fit)
+                }
                 PlayerLayerView(playback: playback, isActive: isActive)
                     .accessibilityElement()
                     .accessibilityLabel("Видео эфира")

@@ -9,6 +9,8 @@ struct FullscreenPlayerView: View {
     let startedAt: Date
     let playback: StreamPlayback
     let chat: ChatViewModel?
+    /// Выход из горизонтали на экране эфира; не задан — закрываем окно поверх (iPad).
+    var onExit: (() -> Void)?
 
     @State private var controlsShown = true
     @State private var showsChat = false
@@ -34,6 +36,13 @@ struct FullscreenPlayerView: View {
                 withAnimation(.easeOut(duration: 0.2)) { controlsShown.toggle() }
                 activity += 1
             }
+            // Смахнули вниз — обратно вертикально, как на Twitch.
+            .simultaneousGesture(
+                DragGesture(minimumDistance: 24).onEnded { value in
+                    let down = value.translation.height > 90 || value.predictedEndTranslation.height > 220
+                    if down, abs(value.translation.height) > abs(value.translation.width) { exit() }
+                }
+            )
 
             if showsChat, let chat {
                 ChatView(model: chat)
@@ -53,7 +62,7 @@ struct FullscreenPlayerView: View {
             withAnimation(.easeOut(duration: 0.3)) { controlsShown = false }
         }
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
-            if UIDevice.current.userInterfaceIdiom == .phone, UIDevice.current.orientation == .portrait { dismiss() }
+            if UIDevice.current.userInterfaceIdiom == .phone, UIDevice.current.orientation == .portrait { exit() }
         }
     }
 
@@ -65,7 +74,7 @@ struct FullscreenPlayerView: View {
                     .font(.brandCallout)
                     .lineLimit(1)
                 Spacer()
-                GlassButton(systemImage: "xmark", label: "Выйти из полного экрана", action: { dismiss() })
+                GlassButton(systemImage: "xmark", label: "Выйти из полного экрана", action: exit)
             }
             Spacer()
             HStack(spacing: Spacing.xxs) {
@@ -88,13 +97,21 @@ struct FullscreenPlayerView: View {
                         activity += 1
                     }
                 }
-                GlassButton(systemImage: "arrow.down.right.and.arrow.up.left", label: "Выйти из полного экрана", action: { dismiss() })
+                GlassButton(systemImage: "arrow.down.right.and.arrow.up.left", label: "Выйти из полного экрана", action: exit)
             }
             .padding(Spacing.xxs)
             .background(.black.opacity(0.55), in: .rect(cornerRadius: Radius.m))
         }
         .foregroundStyle(.white)
         .padding(Spacing.m)
+    }
+
+    private func exit() {
+        if let onExit {
+            onExit()
+        } else {
+            dismiss()
+        }
     }
 
     @ViewBuilder

@@ -7,10 +7,13 @@ struct WatchView: View {
     @Environment(\.streamRepository) private var repository
     @Environment(\.horizontalSizeClass) private var horizontalSizeClass
     @Environment(\.dismiss) private var dismiss
+    @Environment(PushNotifications.self) private var push
     @State private var model: WatchViewModel
     /// Один плеер на эфир, мини-плеер в профиле и полный экран.
     @State private var playback = StreamPlayback()
     @State private var showsProfile = false
+    /// iPhone лёжа: тот же экран эфира перестраивается во весь экран, как на Twitch.
+    @State private var isFullscreen = false
 
     private let sideChatWidth: CGFloat = 380
 
@@ -48,12 +51,23 @@ struct WatchView: View {
 
     /// iPhone и идёт эфир: видео до самого верха, без панели навигации и строки состояния — как на Twitch.
     private var isImmersive: Bool {
-        horizontalSizeClass != .regular && model.stream != nil
+        // Лёжа на больших iPhone ширина «regular» — полный экран всё равно без панелей.
+        (horizontalSizeClass != .regular || isFullscreen) && model.stream != nil
     }
 
     @ViewBuilder
     private func live(_ watch: ChannelWatch, _ stream: LiveStream) -> some View {
-        if horizontalSizeClass == .regular {
+        if isFullscreen {
+            FullscreenPlayerView(
+                stream: stream,
+                viewers: model.viewers,
+                startedAt: Date.now.addingTimeInterval(-Double(stream.duration.components.seconds)),
+                playback: playback,
+                chat: model.chat,
+                onExit: exitFullscreen
+            )
+            .ignoresSafeArea()
+        } else if horizontalSizeClass == .regular {
             HStack(alignment: .top, spacing: Spacing.l) {
                 ScrollView {
                     VStack(spacing: Spacing.m) {
@@ -89,10 +103,46 @@ struct WatchView: View {
             isPaused: model.isPaused,
             chat: model.chat,
             playback: playback,
-            keepsPlaying: showsProfile,
+            keepsPlaying: showsProfile || isFullscreen,
             cornerRadius: cornerRadius,
-            onCollapse: horizontalSizeClass == .regular ? nil : { dismiss() }
+            onCollapse: horizontalSizeClass == .regular ? nil : { dismiss() },
+            onFullscreen: horizontalSizeClass == .regular ? nil : enterFullscreen,
+            onSwipeDown: horizontalSizeClass == .regular ? nil : { swipedDown(stream) }
         )
+    }
+
+    /// Смахнули эфир вниз: он продолжается в картинке в картинке, экран закрывается.
+    /// «Вернуть в приложение» в окошке снова открывает этот канал. Окошко невозможно (только звук) — просто назад.
+    private func swipedDown(_ stream: LiveStream) {
+        let channel = stream.channel.id
+        let push = push
+        let detached = playback.detachToPictureInPicture(streamID: stream.id) { push.open(channel: channel) }
+        guard detached else {
+            dismiss()
+            return
+        }
+        // Закрываем экран, когда окошко уже появилось: иначе система не успеет забрать видео.
+        Task {
+            for _ in 0..<20 where !playback.isPictureInPictureActive {
+                try? await Task.sleep(for: .milliseconds(100))
+            }
+            dismiss()
+        }
+    }
+
+    /// Кнопка поворота или iPhone повернули: экран сразу поворачивается, без окна, выезжающего снизу.
+    private func enterFullscreen() {
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { isFullscreen = true }
+        OrientationLock.landscape()
+    }
+
+    private func exitFullscreen() {
+        OrientationLock.reset()
+        var transaction = Transaction()
+        transaction.disablesAnimations = true
+        withTransaction(transaction) { isFullscreen = false }
     }
 }
 

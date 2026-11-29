@@ -22,8 +22,15 @@ struct PlayerView: View {
     var cornerRadius: CGFloat = 0
     /// «Свернуть» (стрелка вниз слева сверху) — назад к списку.
     var onCollapse: (() -> Void)?
+    /// Поворот: экран эфира сам перестраивается в горизонталь (как на Twitch), без отдельного окна.
+    /// Не задан (iPad) — полный экран открывается поверх.
+    var onFullscreen: (() -> Void)?
+    /// Смахнули видео вниз — эфир уходит в картинку в картинке, экран закрывается.
+    var onSwipeDown: (() -> Void)?
 
     @State private var showsFullscreen = false
+    /// Насколько видео утянули вниз пальцем.
+    @State private var dragDown: CGFloat = 0
     @State private var controlsShown = true
     /// Меняется при каждом касании — перезапускает таймер скрытия кнопок.
     @State private var activity = 0
@@ -46,7 +53,9 @@ struct PlayerView: View {
         playback: StreamPlayback,
         keepsPlaying: Bool = false,
         cornerRadius: CGFloat = 0,
-        onCollapse: (() -> Void)? = nil
+        onCollapse: (() -> Void)? = nil,
+        onFullscreen: (() -> Void)? = nil,
+        onSwipeDown: (() -> Void)? = nil
     ) {
         self.stream = stream
         self.viewers = viewers
@@ -56,6 +65,8 @@ struct PlayerView: View {
         self.keepsPlaying = keepsPlaying
         self.cornerRadius = cornerRadius
         self.onCollapse = onCollapse
+        self.onFullscreen = onFullscreen
+        self.onSwipeDown = onSwipeDown
         _startedAt = State(initialValue: Date.now.addingTimeInterval(-Double(stream.duration.components.seconds)))
     }
 
@@ -73,12 +84,16 @@ struct PlayerView: View {
             }
         }
         .aspectRatio(16 / 9, contentMode: .fit)
-        .clipShape(.rect(cornerRadius: cornerRadius))
+        .clipShape(.rect(cornerRadius: dragDown > 0 ? Radius.l : cornerRadius))
         .contentShape(.rect)
         .onTapGesture {
             withAnimation(.easeOut(duration: 0.2)) { controlsShown.toggle() }
             activity += 1
         }
+        // Видео идёт за пальцем вниз и чуть уменьшается — как на Twitch.
+        .scaleEffect(1 - min(dragDown, 240) / 1200, anchor: .top)
+        .offset(y: dragDown)
+        .simultaneousGesture(swipeDown, including: onSwipeDown == nil ? .none : .all)
         .task(id: activity) {
             try? await Task.sleep(for: .seconds(3))
             guard playback.isPlaying, !isPaused, !Task.isCancelled else { return }
@@ -104,7 +119,7 @@ struct PlayerView: View {
         }
         // Повернули iPhone горизонтально — сразу полный экран.
         .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
-            if UIDevice.current.userInterfaceIdiom == .phone, UIDevice.current.orientation.isLandscape, !keepsPlaying { showsFullscreen = true }
+            if UIDevice.current.userInterfaceIdiom == .phone, UIDevice.current.orientation.isLandscape, !keepsPlaying { enterFullscreen() }
         }
         .fullScreenCover(isPresented: $showsFullscreen) {
             FullscreenPlayerView(
@@ -129,6 +144,21 @@ struct PlayerView: View {
             ClipPlayerView(clip: clip)
         }
         .signInSheet(isPresented: $showsSignIn)
+    }
+
+    private var swipeDown: some Gesture {
+        DragGesture(minimumDistance: 16)
+            .onChanged { value in
+                guard value.translation.height > 0, abs(value.translation.height) > abs(value.translation.width) else { return }
+                dragDown = value.translation.height
+            }
+            .onEnded { value in
+                let far = value.translation.height > 110 || value.predictedEndTranslation.height > 260
+                if far, abs(value.translation.height) > abs(value.translation.width) {
+                    onSwipeDown?()
+                }
+                withAnimation(.snappy) { dragDown = 0 }
+            }
     }
 
     // MARK: - Кнопки поверх видео
@@ -220,7 +250,7 @@ struct PlayerView: View {
                 activity += 1
             }
             OverlayButton(systemImage: "rotate.right", label: "Повернуть: во весь экран") {
-                showsFullscreen = true
+                enterFullscreen()
             }
         }
         .padding(.leading, Spacing.s)
@@ -251,6 +281,14 @@ struct PlayerView: View {
                 .accessibilityElement(children: .combine)
                 .accessibilityLabel("Прямой эфир")
             }
+        }
+    }
+
+    private func enterFullscreen() {
+        if let onFullscreen {
+            onFullscreen()
+        } else {
+            showsFullscreen = true
         }
     }
 

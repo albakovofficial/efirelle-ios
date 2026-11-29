@@ -42,9 +42,13 @@ final class StreamPlayback {
     @ObservationIgnored private var fallbackURL: URL?
     @ObservationIgnored private var pictureInPicture: AVPictureInPictureController?
     @ObservationIgnored private weak var pictureInPictureLayer: AVPlayerLayer?
-    @ObservationIgnored private lazy var pictureInPictureDelegate = PictureInPictureDelegate { [weak self] active in
-        self?.isPictureInPictureActive = active
-    }
+    @ObservationIgnored private lazy var pictureInPictureDelegate = PictureInPictureDelegate(
+        onChange: { [weak self] active in self?.pictureInPictureChanged(active) },
+        onRestore: { [weak self] in self?.restoreFromPictureInPicture() }
+    )
+    /// Эфир смахнули в картинку в картинке: какой это эфир и как вернуться к нему в приложении.
+    @ObservationIgnored private var detached: (streamID: LiveStream.ID, restore: @MainActor () -> Void)?
+    @ObservationIgnored private var isRestoring = false
     @ObservationIgnored private var monitor: Task<Void, Never>?
     @ObservationIgnored private var lastSwitch = Date.now
     @ObservationIgnored private var lastStalls = 0
@@ -294,6 +298,42 @@ final class StreamPlayback {
         }
     }
 
+    /// Смахнули эфир вниз: он продолжается в картинке в картинке, а экран эфира закрывается.
+    /// Пока окошко на экране, плеер держит `PictureInPictureKeeper`; «Вернуть в приложение» — `restore`.
+    /// Возвращает false, если картинка в картинке сейчас невозможна (только звук, не поддерживается).
+    func detachToPictureInPicture(streamID: LiveStream.ID, restore: @escaping @MainActor () -> Void) -> Bool {
+        guard let pictureInPicture, pictureInPicture.isPictureInPicturePossible, !isAudioOnly else { return false }
+        detached = (streamID, restore)
+        PictureInPictureKeeper.shared.keep(self)
+        if !isPlaying { setPlaying(true) }
+        pictureInPicture.startPictureInPicture()
+        return true
+    }
+
+    private func pictureInPictureChanged(_ active: Bool) {
+        isPictureInPictureActive = active
+        guard !active, detached != nil else { return }
+        // Окошко закрыли крестиком — эфир останавливается; вернулись в приложение — плеер уже передан экрану эфира.
+        if isRestoring {
+            // Плеером теперь управляет новый экран эфира — этот больше ничего с ним не делает.
+            monitor?.cancel()
+            monitor = nil
+        } else {
+            stopIfNotInPictureInPicture()
+        }
+        detached = nil
+        isRestoring = false
+        PictureInPictureKeeper.shared.release(self)
+    }
+
+    /// «Вернуть в приложение» в окошке: открываем канал, и экран эфира забирает этот же плеер — без перезагрузки.
+    private func restoreFromPictureInPicture() {
+        guard let detached else { return }
+        isRestoring = true
+        if let url { PreviewHandoff.shared.put(streamID: detached.streamID, player: player, url: url) }
+        detached.restore()
+    }
+
     /// Видимый слой видео (на экране канала или в полном экране) — к нему привязывается картинка в картинке.
     func attach(_ layer: AVPlayerLayer) {
         guard !isAudioOnly else { return }
@@ -387,9 +427,20 @@ private final class NowPlaying {
 @MainActor
 private final class PictureInPictureDelegate: NSObject, AVPictureInPictureControllerDelegate {
     private let onChange: @MainActor (Bool) -> Void
+    private let onRestore: @MainActor () -> Void
 
-    init(onChange: @escaping @MainActor (Bool) -> Void) {
+    init(onChange: @escaping @MainActor (Bool) -> Void, onRestore: @escaping @MainActor () -> Void) {
         self.onChange = onChange
+        self.onRestore = onRestore
+    }
+
+    /// «Вернуть в приложение»: если эфир смахивали — открываем его канал; иначе экран эфира и так на месте.
+    nonisolated func pictureInPictureController(
+        _ controller: AVPictureInPictureController,
+        restoreUserInterfaceForPictureInPictureStopWithCompletionHandler completionHandler: @escaping (Bool) -> Void
+    ) {
+        MainActor.assumeIsolated { onRestore() }
+        completionHandler(true)
     }
 
     nonisolated func pictureInPictureControllerDidStartPictureInPicture(_ controller: AVPictureInPictureController) {
@@ -398,5 +449,20 @@ private final class PictureInPictureDelegate: NSObject, AVPictureInPictureContro
 
     nonisolated func pictureInPictureControllerDidStopPictureInPicture(_ controller: AVPictureInPictureController) {
         MainActor.assumeIsolated { onChange(false) }
+    }
+}
+
+/// Держит плеер эфира, смахнутого в картинку в картинке, пока окошко на экране: экран эфира уже закрыт.
+@MainActor
+final class PictureInPictureKeeper {
+    static let shared = PictureInPictureKeeper()
+    private var kept: StreamPlayback?
+
+    func keep(_ playback: StreamPlayback) {
+        kept = playback
+    }
+
+    func release(_ playback: StreamPlayback) {
+        if kept === playback { kept = nil }
     }
 }

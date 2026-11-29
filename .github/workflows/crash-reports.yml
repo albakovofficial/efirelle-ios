@@ -1,0 +1,68 @@
+name: Crash reports
+
+# Последние отчёты о сбоях из TestFlight (те, что тестировщики отправили кнопкой «Поделиться»).
+# Запуск вручную: Actions → Crash reports → Run workflow. Отчёты — в журнале шага и в артефакте crash-reports.
+# Нужны те же секреты App Store Connect, что и для TestFlight.
+on:
+  workflow_dispatch:
+    inputs:
+      limit:
+        description: Сколько последних отчётов скачать
+        default: "5"
+
+jobs:
+  fetch:
+    runs-on: ubuntu-latest
+    timeout-minutes: 10
+    env:
+      KEY_ID: ${{ secrets.APP_STORE_CONNECT_KEY_ID }}
+      ISSUER_ID: ${{ secrets.APP_STORE_CONNECT_ISSUER_ID }}
+      PRIVATE_KEY: ${{ secrets.APP_STORE_CONNECT_PRIVATE_KEY }}
+      BUNDLE_ID: com.efirelle.app
+      LIMIT: ${{ inputs.limit }}
+    steps:
+      - name: Install tools
+        run: pip install --quiet pyjwt cryptography requests
+
+      - name: Fetch crash reports
+        shell: python
+        run: |
+          import os, time, jwt, requests, pathlib
+          token = jwt.encode(
+              {"iss": os.environ["ISSUER_ID"], "iat": int(time.time()), "exp": int(time.time()) + 1200, "aud": "appstoreconnect-v1"},
+              os.environ["PRIVATE_KEY"], algorithm="ES256", headers={"kid": os.environ["KEY_ID"], "typ": "JWT"},
+          )
+          api = requests.Session()
+          api.headers["Authorization"] = f"Bearer {token}"
+          base = "https://api.appstoreconnect.apple.com"
+
+          def get(path, **params):
+              response = api.get(base + path, params=params, timeout=30)
+              if not response.ok:
+                  print(f"::warning::{path}: {response.status_code} {response.text[:500]}")
+                  return None
+              return response.json()
+
+          app = get("/v1/apps", **{"filter[bundleId]": os.environ["BUNDLE_ID"]})["data"][0]
+          submissions = get(f"/v1/apps/{app['id']}/betaFeedbackCrashSubmissions", limit=50) or {"data": []}
+          items = sorted(submissions["data"], key=lambda s: s["attributes"].get("createdDate") or "", reverse=True)
+          items = items[: int(os.environ.get("LIMIT") or 5)]
+          print(f"Отчётов о сбоях: {len(submissions['data'])}, показываю {len(items)}")
+          out = pathlib.Path("crash-reports")
+          out.mkdir(exist_ok=True)
+          for item in items:
+              attrs = item["attributes"]
+              print("=" * 100)
+              print({k: attrs.get(k) for k in ("createdDate", "buildBundleId", "appPlatform", "deviceModel", "osVersion", "comment")})
+              log = get(f"/v1/betaFeedbackCrashSubmissions/{item['id']}/crashLog")
+              text = ((log or {}).get("data") or {}).get("attributes", {}).get("logText") or "(журнала нет)"
+              (out / f"{attrs.get('createdDate', item['id'])}.crash".replace(":", "-")).write_text(text)
+              # В журнал шага — начало отчёта: причина и упавший поток.
+              print(text[:12000])
+
+      - uses: actions/upload-artifact@v4
+        if: always()
+        with:
+          name: crash-reports
+          path: crash-reports
+          if-no-files-found: ignore

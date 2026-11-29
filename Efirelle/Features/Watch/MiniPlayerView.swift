@@ -20,7 +20,8 @@ struct MiniPlayerView: View {
             card
                 .offset(x: drag)
                 .gesture(
-                    DragGesture()
+                    // По экрану, а не по карточке, которая едет за пальцем, — без дрожания.
+                    DragGesture(coordinateSpace: .global)
                         .onChanged { drag = $0.translation.width }
                         .onEnded { value in
                             withAnimation(.snappy) {

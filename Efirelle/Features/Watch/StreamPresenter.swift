@@ -300,7 +300,8 @@ struct FloatingMiniPlayer: View {
         .offset(x: drag.width * 0.3, y: drag.height)
         .opacity(Double(1 - min(max(drag.height, 0), 160) / 260))
         .gesture(
-            DragGesture(minimumDistance: 12)
+            // По экрану, а не по мини-плееру, который едет за пальцем, — без дрожания.
+            DragGesture(minimumDistance: 12, coordinateSpace: .global)
                 .onChanged { drag = $0.translation }
                 .onEnded { value in
                     if value.translation.height < -50 || value.predictedEndTranslation.height < -160 {

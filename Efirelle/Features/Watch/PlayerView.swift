@@ -185,7 +185,9 @@ struct PlayerView: View {
 
     /// Вертикально — экран эфира идёт за пальцем в мини-плеер; лёжа — смахнули вниз, обратно вертикально.
     private var swipeDown: some Gesture {
-        DragGesture(minimumDistance: 16)
+        // Сдвиг пальца — по экрану, а не по самому видео: видео едет за пальцем, и в его координатах
+        // сдвиг каждый кадр «съедался» бы — экран прыгал бы туда-сюда.
+        DragGesture(minimumDistance: 16, coordinateSpace: .global)
             .onChanged { value in
                 guard !isFullscreen, abs(value.translation.height) > abs(value.translation.width) else { return }
                 onDrag?(max(0, value.translation.height))

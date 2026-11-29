@@ -90,11 +90,7 @@ struct ChannelProfileView: View {
         ZStack {
             LinearGradient(colors: [watch.channel.tone.surface, watch.channel.tone.ink.opacity(0.55)], startPoint: .topLeading, endPoint: .bottomTrailing)
             if let url = watch.about.bannerUrl {
-                AsyncImage(url: url) { image in
-                    image.resizable().scaledToFill()
-                } placeholder: {
-                    Color.clear
-                }
+                CachedImage(url: url)
             }
         }
         .frame(height: 132)
@@ -249,11 +245,7 @@ private struct LiveNowCard: View {
                 ZStack {
                     ThumbnailView(tone: stream.tone, cornerRadius: 0)
                     if let url = stream.thumbnailURL {
-                        AsyncImage(url: url) { image in
-                            image.resizable().scaledToFill()
-                        } placeholder: {
-                            Color.clear
-                        }
+                        CachedImage(url: url, key: stream.id)
                     }
                 }
                 .aspectRatio(16 / 9, contentMode: .fit)

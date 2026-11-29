@@ -17,11 +17,8 @@ struct StreamPreview: View {
         ThumbnailView(tone: stream.tone, cornerRadius: 0)
             .overlay {
                 if let url = stream.thumbnailURL {
-                    AsyncImage(url: url, transaction: Transaction(animation: .easeOut(duration: 0.25))) { phase in
-                        if let image = phase.image {
-                            image.resizable().scaledToFill()
-                        }
-                    }
+                    // Свежий кадр грузится поверх прошлого кадра этого эфира — без пустой карточки между ними.
+                    CachedImage(url: url, key: stream.id)
                 }
             }
             .overlay {

@@ -8,8 +8,8 @@ struct HomeView: View {
     @Environment(Session.self) private var session
     @State private var model = HomeViewModel()
     @State private var tab: HomeTab = .following
-    /// Меняется при обновлении — «Рекомендации» загружаются заново.
-    @State private var refreshID = UUID()
+    /// «Рекомендации» — живут вместе с главной: переключение вкладок не загружает их заново.
+    @State private var recommended = RecommendedFeed()
     /// Автовоспроизведение карточки в центре экрана (без звука).
     @State private var autoplay = FeedAutoplay()
     @State private var network = NetworkStatus.shared
@@ -53,8 +53,11 @@ struct HomeView: View {
                 autoplay.isVisible = false
             }
             .refreshable {
-                refreshID = UUID()
-                await model.load(from: repository)
+                // Обновляем только видимую вкладку; карточки остаются на месте, пока не придёт новый список.
+                switch tab {
+                case .following: await model.load(from: repository)
+                case .recommended: await recommended.refresh(from: repository)
+                }
             }
             // Своя шапка с логотипом вместо панели навигации; на следующих экранах панель обычная.
             .toolbar(.hidden, for: .navigationBar)
@@ -109,7 +112,7 @@ struct HomeView: View {
                     FollowingTabView(feed: feed)
                 }
             case .recommended:
-                LiveTabView().id(refreshID)
+                LiveTabView(feed: recommended)
             }
         }
         .id(tab)
@@ -136,7 +139,6 @@ private struct FollowingTabView: View {
                 LazyVGrid(columns: AdaptiveLayout.cardColumns, spacing: Spacing.xl) {
                     ForEach(live) { stream in
                         ChannelLink(channel: stream.channel, stream: stream) { StreamCardView(stream: stream) }
-                            .buttonStyle(.plain)
                     }
                 }
             }

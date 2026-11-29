@@ -19,14 +19,11 @@ struct ChannelAboutView: View {
                     SectionHeader(title: "О канале")
                     VStack(alignment: .leading, spacing: Spacing.m) {
                         if let banner = about.bannerUrl {
-                            AsyncImage(url: banner) { image in
-                                image.resizable().scaledToFill()
-                            } placeholder: {
-                                channel.tone.surface
-                            }
-                            .frame(maxWidth: .infinity)
-                            .aspectRatio(4, contentMode: .fit)
-                            .clipShape(.rect(cornerRadius: Radius.m))
+                            CachedImage(url: banner)
+                                .frame(maxWidth: .infinity)
+                                .background(channel.tone.surface)
+                                .aspectRatio(4, contentMode: .fit)
+                                .clipShape(.rect(cornerRadius: Radius.m))
                         }
                         if !about.description.isEmpty {
                             Text(about.description)

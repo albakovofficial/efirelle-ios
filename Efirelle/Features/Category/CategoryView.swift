@@ -20,7 +20,6 @@ struct CategoryView: View {
                     LazyVStack(spacing: Spacing.l) {
                         ForEach(content.streams) { stream in
                             ChannelLink(channel: stream.channel, stream: stream) { StreamCardView(stream: stream) }
-                                .buttonStyle(.plain)
                         }
                     }
                     .padding(Spacing.m)

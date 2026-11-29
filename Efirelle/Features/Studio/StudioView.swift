@@ -203,14 +203,11 @@ struct StudioView: View {
                 .buttonStyle(.borderless)
             }
             if let banner = model.about.bannerUrl {
-                AsyncImage(url: banner) { image in
-                    image.resizable().scaledToFill()
-                } placeholder: {
-                    studio.channel.tone.surface
-                }
-                .frame(maxWidth: .infinity)
-                .aspectRatio(4, contentMode: .fit)
-                .clipShape(.rect(cornerRadius: Radius.m))
+                CachedImage(url: banner)
+                    .frame(maxWidth: .infinity)
+                    .background(studio.channel.tone.surface)
+                    .aspectRatio(4, contentMode: .fit)
+                    .clipShape(.rect(cornerRadius: Radius.m))
             }
             HStack {
                 PhotosPicker(model.about.bannerUrl == nil ? "Загрузить баннер" : "Заменить баннер", selection: $bannerItem, matching: .images)
@@ -275,12 +272,8 @@ struct StudioView: View {
         return Section {
             ForEach(studio.emotes) { emote in
                 HStack(spacing: Spacing.s) {
-                    AsyncImage(url: emote.url) { image in
-                        image.resizable().scaledToFit()
-                    } placeholder: {
-                        Color.clear
-                    }
-                    .frame(width: 32, height: 32)
+                    CachedImage(url: emote.url, contentMode: .fit)
+                        .frame(width: 32, height: 32)
                     Text(verbatim: ":\(emote.code):")
                 }
                 .swipeActions {

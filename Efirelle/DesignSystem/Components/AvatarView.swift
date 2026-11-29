@@ -45,12 +45,8 @@ struct AvatarView: View {
             .background(tone.surface, in: .circle)
             .overlay {
                 if let imageURL {
-                    AsyncImage(url: imageURL) { image in
-                        image.resizable().scaledToFill()
-                    } placeholder: {
-                        Color.clear
-                    }
-                    .frame(width: size.points, height: size.points)
+                    CachedImage(url: imageURL)
+                        .frame(width: size.points, height: size.points)
                     .clipShape(.circle)
                 }
             }

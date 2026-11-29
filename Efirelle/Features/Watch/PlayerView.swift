@@ -1,39 +1,43 @@
 import Foundation
 import SwiftUI
-import UIKit
 
 /// Плеер прямого эфира, как на Twitch: видео во всю ширину, кнопки поверх него.
 /// Касание показывает кнопки, через 3 секунды они прячутся. Сверху — свернуть, клип и настройки,
-/// по центру — пауза, снизу — время эфира, зрители, звук и поворот в горизонталь.
-/// Полный экран — кнопкой поворота или поворотом iPhone; картинка в картинке — в настройках и сама при сворачивании.
+/// по центру — пауза, снизу — время эфира, зрители, звук и поворот.
+/// Во весь экран это тот же плеер (то же видео, без перезагрузки и чёрных кадров) — экран эфира только
+/// растягивает его; лёжа двойное касание переключает чат, смахивание вниз — обратно вертикально.
 struct PlayerView: View {
     let stream: LiveStream
     /// Зрители из чата в реальном времени.
     let viewers: Int
     /// Автор временно пропал — поверх замершего кадра «Автор скоро вернётся».
     var isPaused = false
-    /// Чат канала — выдвигается сбоку в горизонтали.
+    /// Чат канала — поверх видео в горизонтали.
     var chat: ChatViewModel?
     /// Один плеер на экран эфира и мини-плеер в профиле канала.
     let playback: StreamPlayback
-    /// Плеер сейчас не на экране (открыт профиль, полный экран или мини-плеер): эфир идёт там,
-    /// картинка в картинке привязывается к видимому видео, а поворот iPhone здесь не срабатывает.
+    /// Плеер сейчас не на экране (открыт профиль или мини-плеер): картинка в картинке привязывается к видимому видео.
     var isCovered = false
     /// Скругление углов: на iPhone видео во всю ширину без скругления, на iPad — карточкой.
     var cornerRadius: CGFloat = 0
-    /// «Свернуть» (стрелка вниз слева сверху) — назад к списку.
+    /// Во весь экран: кнопки «кино», двойное касание — чат, смахивание вниз — выход.
+    var isFullscreen = false
+    /// Чат лёжа (сбоку его показывает экран эфира, поверх видео — плеер).
+    @Binding var landscapeChat: LandscapeChat
+    /// «Свернуть» (стрелка вниз слева сверху) — в мини-плеер.
     var onCollapse: (() -> Void)?
-    /// Поворот: экран эфира сам перестраивается в горизонталь (как на Twitch), без отдельного окна.
-    /// Не задан (iPad) — полный экран открывается поверх.
+    /// Во весь экран и обратно.
     var onFullscreen: (() -> Void)?
+    var onExitFullscreen: (() -> Void)?
     /// Смахивание вниз: весь экран эфира идёт за пальцем (`onDrag`), отпустили — `onDragEnd(сдвиг, по инерции)`.
     var onDrag: ((CGFloat) -> Void)?
     var onDragEnd: ((CGFloat, CGFloat) -> Void)?
 
-    @State private var showsFullscreen = false
     @State private var controlsShown = true
     /// Меняется при каждом касании — перезапускает таймер скрытия кнопок.
     @State private var activity = 0
+    /// Подсказка вверху после двойного касания: «Чат сбоку» и т. п.
+    @State private var hint: LandscapeChat?
     /// Когда начался эфир — для тикающей длительности.
     @State private var startedAt: Date
     @State private var showsClipPrompt = false
@@ -53,8 +57,11 @@ struct PlayerView: View {
         playback: StreamPlayback,
         isCovered: Bool = false,
         cornerRadius: CGFloat = 0,
+        isFullscreen: Bool = false,
+        landscapeChat: Binding<LandscapeChat> = .constant(.off),
         onCollapse: (() -> Void)? = nil,
         onFullscreen: (() -> Void)? = nil,
+        onExitFullscreen: (() -> Void)? = nil,
         onDrag: ((CGFloat) -> Void)? = nil,
         onDragEnd: ((CGFloat, CGFloat) -> Void)? = nil
     ) {
@@ -65,8 +72,11 @@ struct PlayerView: View {
         self.playback = playback
         self.isCovered = isCovered
         self.cornerRadius = cornerRadius
+        self.isFullscreen = isFullscreen
+        _landscapeChat = landscapeChat
         self.onCollapse = onCollapse
         self.onFullscreen = onFullscreen
+        self.onExitFullscreen = onExitFullscreen
         self.onDrag = onDrag
         self.onDragEnd = onDragEnd
         _startedAt = State(initialValue: Date.now.addingTimeInterval(-Double(stream.duration.components.seconds)))
@@ -76,24 +86,55 @@ struct PlayerView: View {
         ZStack {
             Color.black
             // Картинка в картинке привязывается к видимому видео: свёрнутый экран уступает мини-плееру.
-            VideoSurface(playback: playback, tone: stream.tone, hasVideo: stream.playbackURL != nil && !playback.isAudioOnly, isActive: !showsFullscreen && !isCovered)
+            VideoSurface(playback: playback, tone: stream.tone, hasVideo: stream.playbackURL != nil && !playback.isAudioOnly, isActive: !isCovered)
             if isPaused {
                 PausedOverlay()
             } else if playback.isAudioOnly {
                 AudioOnlyOverlay(tone: stream.tone) { playback.setAudioOnly(false) }
             }
+            // Лёжа чат поверх видео: справа, полупрозрачный — видео под ним продолжается.
+            if isFullscreen, landscapeChat == .overlay, let chat {
+                HStack {
+                    Spacer()
+                    ChatView(model: chat, isOverlay: true)
+                        .frame(width: 340)
+                        .padding(.vertical, Spacing.s)
+                        .padding(.trailing, Spacing.s)
+                }
+                .transition(.opacity.combined(with: .move(edge: .trailing)))
+            }
             if controlsShown {
-                controls.transition(.opacity)
+                Group {
+                    if isFullscreen { fullscreenControls } else { controls }
+                }
+                .transition(.opacity)
+            }
+            if let hint {
+                VStack {
+                    LandscapeChatHint(mode: hint).padding(.top, Spacing.s)
+                    Spacer()
+                }
+                .transition(.move(edge: .top).combined(with: .opacity))
+                .allowsHitTesting(false)
             }
         }
-        .aspectRatio(16 / 9, contentMode: .fit)
-        .clipShape(.rect(cornerRadius: cornerRadius))
+        .clipShape(.rect(cornerRadius: isFullscreen ? 0 : cornerRadius))
         .contentShape(.rect)
-        .onTapGesture {
-            withAnimation(.easeOut(duration: 0.2)) { controlsShown.toggle() }
-            activity += 1
+        // Двойное касание лёжа — следующий режим чата; одно — кнопки.
+        .gesture(
+            TapGesture(count: 2).onEnded { if isFullscreen { nextLandscapeChat() } else { toggleControls() } }
+                .exclusively(before: TapGesture().onEnded { toggleControls() })
+        )
+        .simultaneousGesture(swipeDown)
+        .animation(.spring(duration: 0.42, bounce: 0.1), value: landscapeChat)
+        .animation(.spring(duration: 0.35, bounce: 0.1), value: hint)
+        .sensoryFeedback(.selection, trigger: landscapeChat)
+        .task(id: hint) {
+            guard hint != nil else { return }
+            try? await Task.sleep(for: .seconds(1.8))
+            guard !Task.isCancelled else { return }
+            hint = nil
         }
-        .simultaneousGesture(swipeDown, including: onDrag == nil ? .none : .all)
         .task(id: activity) {
             try? await Task.sleep(for: .seconds(3))
             guard playback.isPlaying, !isPaused, !Task.isCancelled else { return }
@@ -115,19 +156,6 @@ struct PlayerView: View {
         // Вернулись из профиля, где мини-плеер закрыли крестиком, — эфир продолжается с живого края.
         // Останавливает эфир только его закрытие (StreamPresenter): поворот и профиль плеер не трогают.
         .onAppear { playback.resume() }
-        // Повернули iPhone горизонтально — сразу полный экран.
-        .onReceive(NotificationCenter.default.publisher(for: UIDevice.orientationDidChangeNotification)) { _ in
-            if UIDevice.current.userInterfaceIdiom == .phone, UIDevice.current.orientation.isLandscape, !isCovered { enterFullscreen() }
-        }
-        .fullScreenCover(isPresented: $showsFullscreen) {
-            FullscreenPlayerView(
-                stream: stream,
-                viewers: viewers,
-                startedAt: startedAt,
-                playback: playback,
-                chat: chat
-            )
-        }
         .alert("Клип последних 30 секунд", isPresented: $showsClipPrompt) {
             TextField("Название клипа", text: $clipTitle)
             Button("Сделать клип") { Task { await createClip() } }
@@ -144,14 +172,32 @@ struct PlayerView: View {
         .signInSheet(isPresented: $showsSignIn)
     }
 
+    private func toggleControls() {
+        withAnimation(.easeOut(duration: 0.2)) { controlsShown.toggle() }
+        activity += 1
+    }
+
+    private func nextLandscapeChat() {
+        guard chat != nil else { return }
+        landscapeChat = landscapeChat.next
+        hint = landscapeChat
+        activity += 1
+    }
+
+    /// Вертикально — экран эфира идёт за пальцем в мини-плеер; лёжа — смахнули вниз, обратно вертикально.
     private var swipeDown: some Gesture {
         DragGesture(minimumDistance: 16)
             .onChanged { value in
-                guard abs(value.translation.height) > abs(value.translation.width) else { return }
+                guard !isFullscreen, abs(value.translation.height) > abs(value.translation.width) else { return }
                 onDrag?(max(0, value.translation.height))
             }
             .onEnded { value in
-                onDragEnd?(value.translation.height, value.predictedEndTranslation.height)
+                if isFullscreen {
+                    let down = value.translation.height > 90 || value.predictedEndTranslation.height > 220
+                    if down, abs(value.translation.height) > abs(value.translation.width) { onExitFullscreen?() }
+                } else {
+                    onDragEnd?(value.translation.height, value.predictedEndTranslation.height)
+                }
             }
     }
 
@@ -243,8 +289,8 @@ struct PlayerView: View {
                 playback.toggleMute()
                 activity += 1
             }
-            OverlayButton(systemImage: "rotate.right", label: "Повернуть: во весь экран") {
-                enterFullscreen()
+            if let onFullscreen {
+                OverlayButton(systemImage: "rotate.right", label: "Повернуть: во весь экран", action: onFullscreen)
             }
         }
         .padding(.leading, Spacing.s)
@@ -278,12 +324,56 @@ struct PlayerView: View {
         }
     }
 
-    private func enterFullscreen() {
-        if let onFullscreen {
-            onFullscreen()
-        } else {
-            showsFullscreen = true
+    // MARK: - Кнопки во весь экран
+
+    private var fullscreenControls: some View {
+        VStack {
+            HStack(spacing: Spacing.xs) {
+                BadgeView.live()
+                Text("\(stream.channel.name) · \(stream.title)")
+                    .font(.brandCallout)
+                    .lineLimit(1)
+                Spacer()
+                if let onExitFullscreen {
+                    GlassButton(systemImage: "xmark", label: "Выйти из полного экрана", action: onExitFullscreen)
+                }
+            }
+            Spacer()
+            HStack(spacing: Spacing.xxs) {
+                GlassButton(systemImage: playback.isPlaying ? "pause.fill" : "play.fill", label: playback.isPlaying ? "Пауза" : "Смотреть") {
+                    playback.togglePlay()
+                    activity += 1
+                }
+                GlassButton(systemImage: playback.isMuted ? "speaker.slash.fill" : "speaker.wave.2.fill", label: playback.isMuted ? "Включить звук" : "Выключить звук") {
+                    playback.toggleMute()
+                    activity += 1
+                }
+                TimelineView(.periodic(from: .now, by: 1)) { context in
+                    Text("\(Formatters.count(viewers, .viewers)) · \(Formatters.clock(.seconds(context.date.timeIntervalSince(startedAt))))")
+                        .font(.brandCaption)
+                        .monospacedDigit()
+                }
+                .padding(.leading, Spacing.xxs)
+                Spacer()
+                PlaybackMenu(playback: playback) {
+                    GlassIcon(systemImage: "gearshape.fill")
+                }
+                if chat != nil {
+                    GlassButton(
+                        systemImage: landscapeChat == .off ? "bubble.left.and.bubble.right" : "bubble.left.and.bubble.right.fill",
+                        label: "Чат: \(landscapeChat.next.title.lowercased())",
+                        action: nextLandscapeChat
+                    )
+                }
+                if let onExitFullscreen {
+                    GlassButton(systemImage: "arrow.down.right.and.arrow.up.left", label: "Выйти из полного экрана", action: onExitFullscreen)
+                }
+            }
+            .padding(Spacing.xxs)
+            .background(.black.opacity(0.55), in: .rect(cornerRadius: Radius.m))
         }
+        .foregroundStyle(.white)
+        .padding(Spacing.m)
     }
 
     private func createClip() async {
@@ -376,5 +466,31 @@ struct AudioOnlyOverlay: View {
         .foregroundStyle(tone.ink)
         .multilineTextAlignment(.center)
         .padding(Spacing.m)
+    }
+}
+
+private struct GlassButton: View {
+    let systemImage: String
+    let label: String
+    let action: () -> Void
+
+    var body: some View {
+        Button(action: action) {
+            GlassIcon(systemImage: systemImage)
+        }
+        .buttonStyle(.plain)
+        .accessibilityLabel(label)
+    }
+}
+
+private struct GlassIcon: View {
+    let systemImage: String
+
+    var body: some View {
+        Image(systemName: systemImage)
+            .font(.system(size: 17, weight: .semibold))
+            .foregroundStyle(.white)
+            .frame(width: TapTarget.minimum, height: TapTarget.minimum)
+            .contentShape(.rect)
     }
 }

@@ -9,9 +9,11 @@ enum OrientationLock {
         UIDevice.current.userInterfaceIdiom == .pad ? .all : .portrait
     }
 
-    /// Полный экран: поворачиваем в горизонталь (по умолчанию — динамиком вправо, как держат для видео).
+    /// Полный экран: поворачиваем в горизонталь — в ту сторону, куда уже повёрнут iPhone
+    /// (по умолчанию — динамиком вправо, как держат для видео).
     static func landscape() {
-        update(UIDevice.current.userInterfaceIdiom == .pad ? .all : .landscape, preferred: .landscapeRight)
+        let preferred: UIInterfaceOrientationMask = UIDevice.current.orientation == .landscapeRight ? .landscapeLeft : .landscapeRight
+        update(UIDevice.current.userInterfaceIdiom == .pad ? .all : .landscape, preferred: preferred)
     }
 
     static func reset() {

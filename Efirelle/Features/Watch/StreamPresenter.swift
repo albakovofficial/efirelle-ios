@@ -248,22 +248,31 @@ private struct OverlayFrame<Content: View>: View, Animatable {
         let width = max(size.width, 1)
         let a = min(max(appearance, 0), 1)
         let c = min(max(collapse, 0), 1)
-        let pull = min(max(dragOffset / max(mini.minY - videoTop, 1), 0), 1)
+        let travel: CGFloat = max(mini.minY - videoTop, 1)
+        let pull: CGFloat = min(max(dragOffset / travel, 0), 1)
         // Откуда растём: карточка, а если её нет — полоса видео внизу экрана.
         let from = source ?? CGRect(x: 0, y: size.height, width: width, height: width * 9 / 16)
         let fromScale = from.width / width
         let miniScale = mini.width / width
         // Полный экран (или рост видео из карточки)…
-        let fullScale = lerp(fromScale, 1, a) * (1 - 0.1 * pull)
-        let fullX = lerp(from.minX, 0, a) + width * 0.05 * pull
-        let fullY = lerp(from.minY - videoTop * fromScale, 0, a) + dragOffset
+        let shrink: CGFloat = 1 - 0.1 * pull
+        let fullScale: CGFloat = lerp(fromScale, 1, a) * shrink
+        let fullX: CGFloat = lerp(from.minX, 0, a) + width * 0.05 * pull
+        let fromY: CGFloat = from.minY - videoTop * fromScale
+        let fullY: CGFloat = lerp(fromY, 0, a) + dragOffset
         // …и путь к мини-плееру.
         let scale = lerp(fullScale, miniScale, c)
         // Автор и чат: появляются в самом конце открытия, гаснут в начале сворачивания.
-        let chrome = Double(min(1, max(0, (a - 0.8) / 0.2)) * (1 - min(1, c * 3)))
-        let screenCorner = lerp(0, Radius.xl, pull) / max(scale, 0.01)
-        let videoCorner = lerp(lerp(Radius.m / fromScale, 0, a), Radius.l / miniScale, c)
-        let backdrop = Double(a * (1 - c) * (1 - c) * (1 - pull) * 0.35)
+        let arrived: CGFloat = min(1, max(0, (a - 0.8) / 0.2))
+        let leaving: CGFloat = 1 - min(1, c * 3)
+        let chrome = Double(arrived * leaving)
+        let screenCorner: CGFloat = lerp(0, Radius.xl, pull) / max(scale, 0.01)
+        let cardCorner: CGFloat = lerp(Radius.m / fromScale, 0, a)
+        let videoCorner: CGFloat = lerp(cardCorner, Radius.l / miniScale, c)
+        let stay: CGFloat = 1 - c
+        let backdrop = Double(a * stay * stay * (1 - pull) * 0.35)
+        let offsetX: CGFloat = lerp(fullX, mini.minX, c)
+        let offsetY: CGFloat = lerp(fullY, mini.minY - videoTop * miniScale, c)
 
         ZStack(alignment: .topLeading) {
             // Затемнение под эфиром: вкладки уходят в тень, пока эфир на весь экран, и выходят из неё, пока он уезжает.
@@ -282,7 +291,7 @@ private struct OverlayFrame<Content: View>: View, Animatable {
                     }
                 }
                 .scaleEffect(scale, anchor: .topLeading)
-                .offset(x: lerp(fullX, mini.minX, c), y: lerp(fullY, mini.minY - videoTop * miniScale, c))
+                .offset(x: offsetX, y: offsetY)
                 .ignoresSafeArea(.container)
         }
     }
